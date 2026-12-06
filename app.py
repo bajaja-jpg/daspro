@@ -86,7 +86,7 @@ CONFIG = {
             "°F": "Suhu (°F)",
             "K": "Suhu (K)",
         },
-        "description": "Memantau perubahan suhu dari database.",
+        "description": "Pengukuran suhu.",
     },
     "Tekanan": {
         "color": "#1D4ED8",
@@ -99,7 +99,7 @@ CONFIG = {
             "kPa": "Tekanan (kPa)",
             "bar": "Tekanan (bar)",
         },
-        "description": "Memantau tekanan fluida atau gas dari database.",
+        "description": "Pengukuran tekanan.",
     },
     "Arus listrik": {
         "color": "#047857",
@@ -111,7 +111,7 @@ CONFIG = {
             "A": "Arus Listrik (A)",
             "mA": "Arus Listrik (mA)",
         },
-        "description": "Memantau arus listrik dari database.",
+        "description": "Pengukuran arus listrik.",
     },
     "Tegangan listrik": {
         "color": "#B45309",
@@ -123,7 +123,7 @@ CONFIG = {
             "V": "Tegangan Listrik (V)",
             "mV": "Tegangan Listrik (mV)",
         },
-        "description": "Memantau tegangan listrik dari database.",
+        "description": "Pengukuran tegangan listrik.",
     },
     "Daya listrik": {
         "color": "#6D28D9",
@@ -135,7 +135,7 @@ CONFIG = {
             "W": "Daya Listrik (W)",
             "kW": "Daya Listrik (kW)",
         },
-        "description": "Memantau daya listrik dari database.",
+        "description": "Pengukuran daya listrik.",
     },
 }
 
@@ -224,7 +224,7 @@ p, li, label,
     font-size: 1rem;
     line-height: 1.65;
     color: var(--text-secondary);
-    margin: 0;
+    margin: 0 0 1rem 0;
 }
 
 /* Navigasi Atas Konsisten */
@@ -308,6 +308,37 @@ p, li, label,
     font-size: 0.875rem;
     font-weight: 700;
     margin-bottom: 0.75rem;
+}
+
+.sms-workflow-box {
+    max-width: 68ch;
+    padding-top: 0.9rem;
+    border-top: 1px solid #E2E8F0;
+}
+
+.sms-workflow-title {
+    font-family: 'Plus Jakarta Sans', sans-serif;
+    font-size: 1rem;
+    font-weight: 700;
+    color: var(--text-primary);
+    margin-bottom: 0.35rem;
+}
+
+.sms-workflow-list {
+    margin: 0;
+    padding-left: 1.35rem;
+    color: var(--text-secondary);
+}
+
+.sms-workflow-list li {
+    margin-bottom: 0.25rem;
+    font-size: 1rem;
+    line-height: 1.6;
+    color: var(--text-secondary);
+}
+
+.sms-workflow-list li:last-child {
+    margin-bottom: 0;
 }
 
 /* Kontainer Kartu & Formulir */
@@ -419,7 +450,7 @@ p, li, label,
 .sms-var-card {
     border-radius: var(--radius-lg);
     padding: 1.15rem 1rem;
-    min-height: 185px;
+    min-height: 175px;
     display: flex;
     flex-direction: column;
     align-items: center;
@@ -524,10 +555,7 @@ p, li, label,
 def extract_spreadsheet_id(url: str) -> str:
     match = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", url.strip())
     if not match:
-        raise ValueError(
-            "Link Google Spreadsheet tidak valid. Pastikan link memiliki format "
-            "https://docs.google.com/spreadsheets/d/..."
-        )
+        raise ValueError("Link Google Spreadsheet tidak valid.")
     return match.group(1)
 
 
@@ -589,7 +617,7 @@ def convert_series(series: pd.Series, variable: str, target: str) -> pd.Series:
 
 inject_custom_ui_styles()
 
-# Navigasi Utama yang Intuitif dan Konsisten
+# Navigasi Utama
 brand_svg = get_svg_icon("brand", color="#1D4ED8", size=24)
 st.markdown(
     f"""
@@ -611,16 +639,25 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-# Header Utama dengan Hierarki Visual Jelas
+# Header Utama
 st.markdown(
     """
 <header class="sms-hero">
 <div class="sms-hero-badge">Pemantauan & Konversi Multi-Variabel</div>
 <h1>Smart Measurement System</h1>
 <p class="sms-readable-text">
-Alur kerja: inputkan link data → pilih 1 atau lebih besaran → atur satuan konversi tiap besaran →
-sesuaikan tampilan grafik terpadu dan kontrol sembunyikan/tampilkan variabel pengukuran.
+Aplikasi pemantauan data pengukuran berbagai besaran fisis dan kelistrikan berbasis Google Spreadsheet
+yang dilengkapi konversi satuan otomatis, ringkasan statistik, serta grafik terpadu interaktif.
 </p>
+<div class="sms-workflow-box">
+<div class="sms-workflow-title">Alur kerja:</div>
+<ol class="sms-workflow-list">
+<li>Inputkan link data</li>
+<li>Pilih 1 atau lebih besaran</li>
+<li>Atur satuan konversi tiap besaran</li>
+<li>Sesuaikan tampilan grafik terpadu dan kontrol sembunyikan/tampilkan variabel pengukuran.</li>
+</ol>
+</div>
 </header>
 """,
     unsafe_allow_html=True,
@@ -644,17 +681,14 @@ with st.container(border=True):
         sheet_url = st.text_input(
             "Link Google Spreadsheet",
             value=DEFAULT_SHEET_URL,
-            placeholder="Tempelkan link Google Spreadsheet di sini...",
+            placeholder="Tempel link Google Spreadsheet...",
         )
     with col_sheet:
         sheet_source = st.selectbox(
-            "Pilih Sheet Database",
+            "Sheet Database",
             options=["Data_Pengukuran", "konversi satuan"],
             index=0,
-            help=(
-                "'Data_Pengukuran' mengambil nilai sumber lalu dikonversi oleh program; "
-                "'konversi satuan' mengambil langsung hasil konversi dari spreadsheet."
-            ),
+            help="Data_Pengukuran: konversi otomatis. konversi satuan: langsung dari spreadsheet.",
         )
     with col_btn:
         if st.button("Segarkan Data", type="primary", use_container_width=True):
@@ -670,17 +704,16 @@ except Exception as exc:
 
 if load_error:
     st.error(
-        f"Gagal memuat data dari Google Spreadsheet: {load_error}\n\n"
-        "Pastikan link benar dan izin akses Google Spreadsheet sudah diatur ke "
-        "**Siapa saja yang memiliki link → Pelihat**."
+        f"Gagal memuat data: {load_error}. Pastikan link benar dan akses Google Spreadsheet "
+        "diatur ke **Siapa saja yang memiliki link (Pelihat)**."
     )
     st.stop()
 
 if raw_df is None or raw_df.empty:
-    st.warning("Spreadsheet berhasil diakses, tetapi belum ada baris data pada sheet yang dipilih.")
+    st.warning("Data pada sheet yang dipilih masih kosong.")
     st.stop()
 
-# 1. Pilih satu atau lebih variabel pengukuran
+# 1. Pilih variabel pengukuran
 st.markdown('<div id="pilih-variabel" class="sms-anchor"></div>', unsafe_allow_html=True)
 st.markdown("<div style='height:0.75rem;'></div>", unsafe_allow_html=True)
 
@@ -691,7 +724,7 @@ if "selected_vars" not in st.session_state:
 head_col1, head_col2, head_col3 = st.columns([3, 1.1, 1.1], vertical_alignment="center")
 with head_col1:
     st.subheader("1. Pilih variabel pengukuran")
-    st.caption("Pilih satu, beberapa, atau seluruh besaran yang ingin dianalisis.")
+    st.caption("Pilih satu atau beberapa besaran.")
 with head_col2:
     if st.button("Pilih Semua", type="primary", use_container_width=True):
         st.session_state.selected_vars = variable_names.copy()
@@ -743,7 +776,7 @@ for col, name in zip(cols, variable_names):
                     st.session_state.selected_vars.remove(name)
                     st.rerun()
                 else:
-                    st.toast("Minimal satu variabel pengukuran harus tetap aktif.", icon="⚠️")
+                    st.toast("Minimal 1 variabel harus aktif.", icon="⚠️")
             else:
                 st.session_state.selected_vars.append(name)
                 st.rerun()
@@ -762,14 +795,14 @@ with left:
     for var in selected_vars:
         cfg = CONFIG[var]
         target_units[var] = st.selectbox(
-            f"Satuan keluaran {var} (sumber: {cfg['source_unit']})",
+            f"Satuan {var}",
             options=cfg["units"],
             key=f"unit_{var}",
         )
 
     if total_rows > 1:
         row_range = st.slider(
-            "Rentang baris data (No)",
+            "Rentang data",
             min_value=1,
             max_value=total_rows,
             value=(1, total_rows),
@@ -790,12 +823,12 @@ with right:
         f"""
 <div style="border:1px solid #CBD5E1;border-radius:16px;padding:1.5rem;background:#FFFFFF;box-shadow:0 1px 3px rgba(15,23,42,0.06);">
 <div style="font-family:'Plus Jakarta Sans',sans-serif;font-size:1.15rem;font-weight:700;color:#0F172A;margin-bottom:0.75rem;">
-Terpilih {len(selected_vars)} dari {len(variable_names)} besaran pengukuran:
+Terpilih {len(selected_vars)} dari {len(variable_names)} besaran:
 </div>
 <div style="margin-bottom:1rem;display:flex;flex-wrap:wrap;">{active_badges}</div>
 <div style="font-size:0.95rem;color:#334155;padding-top:0.75rem;border-top:1px solid #E2E8F0;">
-Sumber sheet: <strong style="color:#0F172A;">{sheet_source}</strong> &bull;
-Rentang baris: <strong style="color:#0F172A;">{row_range[0]}–{row_range[1]}</strong> dari <strong style="color:#0F172A;">{total_rows} baris</strong>
+Sheet: <strong style="color:#0F172A;">{sheet_source}</strong> &bull;
+Rentang data: <strong style="color:#0F172A;">{row_range[0]}–{row_range[1]}</strong> dari <strong style="color:#0F172A;">{total_rows} data</strong>
 </div>
 </div>
 """,
@@ -836,7 +869,7 @@ for var in selected_vars:
     converted_cols_map[var] = display_col
     raw_cols_map[var] = (raw_display_col, raw_series.round(6))
 
-# 4. Ringkasan statistik per variabel terpilih
+# 4. Ringkasan hasil pengukuran
 st.markdown('<div id="ringkasan-hasil" class="sms-anchor"></div>', unsafe_allow_html=True)
 st.markdown("---")
 st.subheader("4. Ringkasan hasil pengukuran")
@@ -859,15 +892,15 @@ for var in selected_vars:
         unsafe_allow_html=True,
     )
     if valid_vals.empty:
-        st.warning(f"Tidak ada data numerik yang valid untuk {var}.")
+        st.warning(f"Data {var} tidak valid.")
     else:
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Data Valid", f"{len(valid_vals)} baris")
+        m1.metric("Data Valid", f"{len(valid_vals)} data")
         m2.metric("Minimum", f"{valid_vals.min():.3f} {t_unit}")
         m3.metric("Maksimum", f"{valid_vals.max():.3f} {t_unit}")
         m4.metric("Rata-rata", f"{valid_vals.mean():.3f} {t_unit}")
 
-# 5. Satu Grafik Terpadu dengan Kontrol Tampilan & Sembunyikan/Tampilkan per Besaran
+# 5. Grafik pengukuran terpadu
 st.markdown('<div id="grafik-terpadu" class="sms-anchor"></div>', unsafe_allow_html=True)
 st.markdown("---")
 st.subheader("5. Grafik pengukuran terpadu")
@@ -875,7 +908,7 @@ st.subheader("5. Grafik pengukuran terpadu")
 with st.container(border=True):
     st.markdown(
         '<div style="font-family:\'Plus Jakarta Sans\',sans-serif;font-weight:700;font-size:1.05rem;color:#0F172A;margin-bottom:0.5rem;">'
-        "Penyesuaian tampilan & kontrol tampilkan/sembunyikan grafik"
+        "Pengaturan tampilan grafik"
         "</div>",
         unsafe_allow_html=True,
     )
@@ -883,34 +916,29 @@ with st.container(border=True):
     with ctrl1:
         default_scale_idx = 0 if len(selected_vars) > 1 else 2
         scale_mode = st.selectbox(
-            "Mode skala sumbu-Y",
+            "Skala sumbu-Y",
             options=[
                 "Multi-Sumbu Y (Skala Asli)",
                 "Normalisasi (0–100%)",
                 "Satu Sumbu Y (Nilai Langsung)",
             ],
             index=default_scale_idx,
-            help=(
-                "'Multi-Sumbu Y' memberikan skala sumbu-Y masing-masing dalam 1 grafik; "
-                "'Normalisasi (0–100%)' menyamakan seluruh kurva ke rentang 0–100%."
-            ),
+            help="Multi-Sumbu Y: skala terpisah tiap besaran. Normalisasi: skala relatif 0–100%.",
         )
     with ctrl2:
         chart_style = st.selectbox(
-            "Bentuk tampilan kurva",
+            "Bentuk kurva",
             options=["Garis + Titik", "Garis Saja", "Area"],
             index=0,
         )
     with ctrl3:
         x_axis_option = st.selectbox(
-            "Sumbu-X grafik",
+            "Sumbu-X",
             options=["Waktu Aktual", "Waktu Kumulatif (detik)", "No"],
             index=0,
         )
 
-    st.caption(
-        "Centang besaran yang ingin ditampilkan pada grafik atau klik legenda di dalam grafik untuk menyembunyikannya:"
-    )
+    st.caption("Centang besaran yang ingin ditampilkan:")
     vis_cols = st.columns(len(selected_vars))
     visible_vars = []
     for idx, var in enumerate(selected_vars):
@@ -924,9 +952,7 @@ with st.container(border=True):
                 visible_vars.append(var)
 
 if not visible_vars:
-    st.info(
-        "Semua besaran sedang disembunyikan pada grafik. Centang minimal satu besaran di atas untuk menampilkannya."
-    )
+    st.info("Semua besaran disembunyikan. Centang minimal satu besaran untuk menampilkan grafik.")
 else:
     fig = go.Figure()
 
@@ -981,7 +1007,7 @@ else:
 
     layout_kwargs = dict(
         title=dict(
-            text=f"Grafik Pengukuran Terpadu ({', '.join(visible_vars)}) terhadap {x_axis_option}",
+            text=f"Grafik {', '.join(visible_vars)} terhadap {x_axis_option}",
             font=dict(family="Plus Jakarta Sans, sans-serif", size=17, color="#0F172A"),
         ),
         font=dict(family="Inter, sans-serif", size=13, color="#0F172A"),
@@ -1085,7 +1111,7 @@ st.markdown("---")
 st.subheader("6. Tabel data hasil pengukuran")
 
 show_raw_cols = st.checkbox(
-    "Sertakan kolom nilai asli sebelum konversi pada tabel",
+    "Tampilkan kolom nilai asli",
     value=False,
 )
 
@@ -1098,13 +1124,13 @@ if show_raw_cols:
 
 st.dataframe(table_df, use_container_width=True, hide_index=True)
 
-with st.expander("Lihat seluruh tabel mentah dari Google Spreadsheet"):
+with st.expander("Lihat tabel mentah spreadsheet"):
     st.dataframe(raw_df, use_container_width=True, hide_index=True)
 
 st.markdown("<div style='height:0.5rem;'></div>", unsafe_allow_html=True)
 csv_data = table_df.to_csv(index=False).encode("utf-8-sig")
 st.download_button(
-    "Unduh Data Hasil (CSV)",
+    "Unduh CSV",
     data=csv_data,
     file_name="hasil_pengukuran_multi_variabel.csv",
     mime="text/csv",
