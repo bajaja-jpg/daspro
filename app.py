@@ -150,8 +150,8 @@ def convert_series(series: pd.Series, variable: str, target: str) -> pd.Series:
 
 st.title("📟 Smart Measurement System")
 st.caption(
-    "Dashboard pembacaan database pengukuran multi-variabel, konversi satuan, tabel, "
-    "dan grafik interaktif berbasis Google Spreadsheet."
+    "Alur kerja: inputkan link data → pilih 1 atau lebih besaran → atur satuan konversi tiap besaran → "
+    "sesuaikan tampilan grafik terpadu dan kontrol sembunyikan/tampilkan variabel pengukuran."
 )
 st.caption("Dibuat oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki.")
 
@@ -293,11 +293,6 @@ with right:
         f"font-size:13px;font-weight:600;'>{CONFIG[v]['icon']} {v} ({target_units[v]})</span>"
         for v in selected_vars
     )
-    mode_desc = (
-        "Nilai diambil dari sheet <b>Data_Pengukuran</b> lalu dikonversi otomatis oleh program."
-        if sheet_source == "Data_Pengukuran"
-        else "Nilai konversi diambil langsung dari rumus pada sheet <b>konversi satuan</b>."
-    )
     st.markdown(
         f"""
         <div style="border:1px solid #d7dee8;border-radius:16px;padding:20px;background:#f8fafc;color:#172033">
@@ -311,10 +306,6 @@ with right:
         </div>
         """,
         unsafe_allow_html=True,
-    )
-    st.info(
-        f"Alur kerja: inputkan link data → pilih 1 atau lebih besaran → atur satuan konversi tiap besaran → "
-        f"sesuaikan tampilan grafik terpadu dan kontrol sembunyikan/tampilkan per besaran. {mode_desc}"
     )
 
 filtered_df = raw_df.iloc[row_range[0] - 1 : row_range[1]].copy()
