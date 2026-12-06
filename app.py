@@ -155,9 +155,9 @@ st.caption(
 )
 st.caption("Dibuat oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki.")
 
-# Koneksi Database Google Spreadsheet
+# Bagian Input Data yang Diketahui
 with st.container(border=True):
-    st.subheader("🔗 Koneksi Database Google Spreadsheet")
+    st.subheader("📥 Inputkan Data yang Diketahui")
     col_url, col_sheet, col_btn = st.columns([3, 1.3, 1], vertical_alignment="bottom")
     with col_url:
         sheet_url = st.text_input(
@@ -191,7 +191,7 @@ if load_error:
     st.error(
         f"Gagal memuat data dari Google Spreadsheet: {load_error}\n\n"
         "Pastikan link benar dan izin akses Google Spreadsheet sudah diatur ke "
-        "**Siapa saja yang memiliki link (Anyone with the link) → Pelihat (Viewer)**."
+        "**Siapa saja yang memiliki link → Pelihat**."
     )
     st.stop()
 
@@ -258,7 +258,6 @@ for col, name in zip(cols, variable_names):
                 st.session_state.selected_vars.append(name)
                 st.rerun()
 
-# Urutkan pilihan agar konsisten sesuai urutan CONFIG
 selected_vars = [v for v in variable_names if v in st.session_state.selected_vars]
 
 st.markdown("---")
@@ -314,14 +313,12 @@ with right:
         unsafe_allow_html=True,
     )
     st.info(
-        f"Alur kerja: pilih 1 atau lebih besaran → atur satuan konversi tiap besaran → "
-        f"sesuaikan tampilan grafik terpadu & kontrol hide/show per besaran. {mode_desc}"
+        f"Alur kerja: inputkan link data → pilih 1 atau lebih besaran → atur satuan konversi tiap besaran → "
+        f"sesuaikan tampilan grafik terpadu dan kontrol sembunyikan/tampilkan per besaran. {mode_desc}"
     )
 
-# Filter baris sesuai slider
 filtered_df = raw_df.iloc[row_range[0] - 1 : row_range[1]].copy()
 
-# Siapkan tabel hasil gabungan untuk semua variabel terpilih
 combined_df = pd.DataFrame({
     "No": filtered_df["No"].astype(int),
     "Waktu Aktual": filtered_df["Waktu Aktual"] if "Waktu Aktual" in filtered_df.columns else "-",
@@ -373,12 +370,12 @@ for var in selected_vars:
         m3.metric("Maksimum", f"{valid_vals.max():.3f} {t_unit}")
         m4.metric("Rata-rata", f"{valid_vals.mean():.3f} {t_unit}")
 
-# 5. Satu Grafik Terpadu dengan Kontrol Tampilan & Hide/Show per Besaran
+# 5. Satu Grafik Terpadu dengan Kontrol Tampilan & Sembunyikan/Tampilkan per Besaran
 st.markdown("---")
 st.subheader("5. Grafik pengukuran terpadu")
 
 with st.container(border=True):
-    st.markdown("**🎛️ Penyesuaian tampilan & kontrol tampilkan/sembunyikan (Hide/Show) grafik:**")
+    st.markdown("**🎛️ Penyesuaian tampilan & kontrol tampilkan/sembunyikan grafik:**")
     ctrl1, ctrl2, ctrl3 = st.columns(3)
     with ctrl1:
         default_scale_idx = 0 if len(selected_vars) > 1 else 2
@@ -408,7 +405,7 @@ with st.container(border=True):
             index=0,
         )
 
-    st.caption("Centang besaran yang ingin ditampilkan pada grafik (atau klik legenda di dalam grafik untuk hide/show):")
+    st.caption("Centang besaran yang ingin ditampilkan pada grafik atau klik legenda di dalam grafik untuk menyembunyikannya:")
     vis_cols = st.columns(len(selected_vars))
     visible_vars = []
     for idx, var in enumerate(selected_vars):
