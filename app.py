@@ -1,144 +1,569 @@
-from urllib.parse import quote
+import io
 import math
 import re
+import time
+from urllib.parse import quote
+from urllib.request import Request, urlopen
+
+import numpy as np
 import pandas as pd
+import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
 
-# ==============================================================================
-# TAHAP 1 [SEQUENCE]: KONFIGURASI HALAMAN & TAMPILAN ANTARMUKA
-# ==============================================================================
 st.set_page_config(
     page_title="Smart Measurement System",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
+# ==============================================================================
+# GAYA ANTARMUKA BERSIH (INSTRUMENTATION & LAB WORKBENCH)
+# ==============================================================================
 st.markdown(
     """
     <style>
-    .block-container {
-        padding-top: 1.5rem !important;
-        padding-bottom: 1.5rem !important;
-        max-width: 1400px;
-    }
-    [data-testid="stMain"] [data-testid="stVerticalBlock"] {
-        gap: 0.65rem;
-    }
-    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
-        gap: 0.45rem;
-    }
-    [data-testid="stSidebar"] .block-container,
-    [data-testid="stSidebarUserContent"] {
-        padding-top: 1.25rem !important;
-        padding-bottom: 1.25rem !important;
-    }
-    hr {
-        margin-top: 0.6rem !important;
-        margin-bottom: 0.6rem !important;
-    }
-    .chart-title {
-        font-weight: 600;
-        font-size: 0.98rem;
-        margin-bottom: 0.2rem;
-        color: inherit;
-    }
+        .block-container {
+            padding-top: 1.5rem;
+            padding-bottom: 2.2rem;
+            max-width: 1380px;
+        }
+        .lab-header {
+            background: #ffffff;
+            border: 1px solid #d8e0e8;
+            border-left: 5px solid #30628c;
+            border-radius: 6px;
+            padding: 18px 22px;
+            margin-bottom: 1.0rem;
+        }
+        .lab-title {
+            font-size: 1.55rem;
+            font-weight: 700;
+            color: #162231;
+            margin: 0;
+            letter-spacing: -0.01em;
+        }
+        .lab-subtitle {
+            font-size: 0.92rem;
+            color: #4a5968;
+            margin: 4px 0 0 0;
+        }
+        .lab-authors {
+            font-size: 0.82rem;
+            color: #30628c;
+            font-weight: 600;
+            margin: 8px 0 0 0;
+        }
+        .submodule-banner {
+            background: #f0f6fc;
+            border: 1px solid #c5d9ed;
+            border-left: 4px solid #30628c;
+            border-radius: 6px;
+            padding: 12px 16px;
+            margin-bottom: 0.9rem;
+        }
+        .submodule-banner-title {
+            font-size: 1.02rem;
+            font-weight: 700;
+            color: #162231;
+            margin: 0 0 2px 0;
+        }
+        .submodule-banner-desc {
+            font-size: 0.84rem;
+            color: #475569;
+            margin: 0;
+        }
+        div[data-testid="stMetric"] {
+            background: #f8fafc;
+            border: 1px solid #dce3ec;
+            border-radius: 6px;
+            padding: 12px 14px;
+        }
+        div[data-testid="stMetricValue"] {
+            font-variant-numeric: tabular-nums;
+            font-size: 1.32rem;
+            color: #162231;
+        }
+        div[data-testid="stMetricLabel"] {
+            font-size: 0.82rem;
+            color: #4a5968;
+        }
+        .sensor-card {
+            border: 1px solid #d8e0e8;
+            border-radius: 6px;
+            padding: 14px;
+            min-height: 118px;
+            background: #f8fafc;
+            color: #162231;
+            margin-bottom: 8px;
+        }
+        .sensor-card.active {
+            border: 1.5px solid #30628c;
+            background: #f0f6fc;
+        }
+        .sensor-card-tag {
+            display: inline-block;
+            font-size: 0.72rem;
+            font-weight: 600;
+            color: #30628c;
+            background: #e1ecf7;
+            padding: 2px 7px;
+            border-radius: 4px;
+            margin-bottom: 6px;
+        }
+        .sensor-card-title {
+            font-weight: 700;
+            font-size: 0.98rem;
+            margin-bottom: 4px;
+        }
+        .sensor-card-desc {
+            font-size: 0.8rem;
+            color: #526171;
+            line-height: 1.35;
+        }
+        .lab-footer {
+            text-align: center;
+            padding: 12px 0 4px 0;
+            color: #5b6a79;
+            font-size: 0.84rem;
+        }
     </style>
     """,
     unsafe_allow_html=True,
 )
 
-# ==============================================================================
-# TAHAP 2 [SEQUENCE]: DEKLARASI KONSTANTA & DATASET STANDAR
-# ==============================================================================
-SPREADSHEET_ID = st.secrets.get("SPREADSHEET_ID", "MASUKKAN_ID_GOOGLE_SPREADSHEET_ANDA")
+DEFAULT_GSHEET_URL = (
+    "https://docs.google.com/spreadsheets/d/1WtZzNoRbFieGRijHyLtDKBjFnxPu56XXmb1_nt034dA/edit?usp=sharing"
+)
 
-DEFAULT_DATASETS = {
-    "MF1 Venturi": pd.DataFrame(
-        {
-            "No": list(range(1, 9)),
+# Daftar 13 Tab Resmi sesuai Database Smart Measurement System yang telah diperbarui
+ALL_GSHEET_TABS = [
+    "Data Pengukuran",
+    "Konversi Satuan",
+    "1. Pengukuran Laju Aliran dengan Venturi",
+    "2. Pengujian Rugi-Rugi Aliran pada Pipa - Material",
+    "2. Pengujian Rugi-Rugi Aliran pada Pipa - Katup",
+    "3. Fan - Venturi",
+    "3. Fan - Pitot",
+    "4. Pengukuran Aliran Tunak di Saluran Terbuka",
+    "1. Perpindahan Panas Konduksi",
+    "2. Perpindahan Panas Konveksi",
+    "3. Perpindahan Panas Radiasi - Intensitas",
+    "3. Perpindahan Panas Radiasi - Benda Hitam",
+    "3. Perpindahan Panas Radiasi - Solar PV",
+]
+
+# Pemetaan otomatis apabila pengguna masih mengetik nama tab versi lama
+LEGACY_SHEET_ALIASES = {
+    "MF1 Venturi": "1. Pengukuran Laju Aliran dengan Venturi",
+    "MF2 Rugi Pipa Material": "2. Pengujian Rugi-Rugi Aliran pada Pipa - Material",
+    "MF2 Rugi Pipa Katup": "2. Pengujian Rugi-Rugi Aliran pada Pipa - Katup",
+    "MF3 Fan Venturi": "3. Fan - Venturi",
+    "MF3 Fan Pitot": "3. Fan - Pitot",
+    "MF4 Saluran Terbuka": "4. Pengukuran Aliran Tunak di Saluran Terbuka",
+    "PP1 Konduksi": "1. Perpindahan Panas Konduksi",
+    "PP2 Konveksi HE": "2. Perpindahan Panas Konveksi",
+    "PP3 Radiasi Intensitas": "3. Perpindahan Panas Radiasi - Intensitas",
+    "PP3 Radiasi Benda Hitam": "3. Perpindahan Panas Radiasi - Benda Hitam",
+    "PP3 Radiasi Solar PV": "3. Perpindahan Panas Radiasi - Solar PV",
+}
+
+# Pemetaan kompatibilitas apabila pengguna mengunggah file CSV/Excel versi lama
+LEGACY_COLUMN_ALIASES = {
+    "Kecepatan_Pompa_rpm": "Kecepatan Pompa (rpm)",
+    "Q_Orifice_m3s": "Debit Orifice (m³/s)",
+    "Venturi_h_m": "Beda Tinggi Venturi (m)",
+    "Temp_Air_C": "Suhu Air (°C)",
+    "Jenis_Pipa": "Jenis Pipa",
+    "Panjang_Pipa_m": "Panjang Pipa (m)",
+    "Diameter_Dalam_m": "Diameter Dalam (m)",
+    "Debit_m3s": "Debit Aliran (m³/s)",
+    "P1_bar": "Tekanan Masuk P1 (bar)",
+    "P2_bar": "Tekanan Keluar P2 (bar)",
+    "Bukaan_Katup_deg": "Bukaan Katup (°)",
+    "Temp_C": "Suhu Udara (°C)",
+    "Delta_P_s43_kPa": "Beda Tekanan Statis ΔP (kPa)",
+    "Delta_P_venturi_kPa": "Beda Tekanan Venturi ΔP (kPa)",
+    "Putaran_rpm": "Putaran Fan (rpm)",
+    "Tegangan_V": "Tegangan Listrik (V)",
+    "Arus_A": "Arus Listrik (A)",
+    "Celah_Keluaran_cm": "Celah Keluaran (cm)",
+    "P_s4_kPa": "Tekanan Statis Ps4 (kPa)",
+    "Delta_P_pitot_kPa": "Beda Tekanan Pitot ΔP (kPa)",
+    "Y_Pitot_cm": "Posisi Pitot Y (cm)",
+    "Kondisi_Katup": "Kondisi Katup",
+    "Jenis_Bendung": "Jenis Bendung",
+    "Lebar_B_m": "Lebar Bendung B (m)",
+    "Setengah_Sudut_alfa_deg": "Setengah Sudut α (°)",
+    "Kenaikan_Air_H_m": "Tinggi Muka Air H (m)",
+    "Volume_Tangki_L": "Volume Tangki (L)",
+    "Waktu_Isi_s": "Waktu Pengisian (s)",
+    "Waktu_menit": "Waktu (menit)",
+    "T1_C": "Suhu T1 (°C)",
+    "T2_C": "Suhu T2 (°C)",
+    "V_Volt": "Tegangan Listrik (V)",
+    "I_Amp": "Arus Listrik (A)",
+    "Fluida_Panas": "Fluida Panas",
+    "T_Dinding_Inner_C": "Suhu Dinding Dalam (°C)",
+    "T_Dinding_Annulus_C": "Suhu Dinding Anulus (°C)",
+    "Th1_C": "Suhu Masuk Panas Th1 (°C)",
+    "Th2_C": "Suhu Keluar Panas Th2 (°C)",
+    "Flow_Hot_GPM": "Debit Fluida Panas (GPM)",
+    "Tc1_C": "Suhu Masuk Dingin Tc1 (°C)",
+    "Tc2_C": "Suhu Keluar Dingin Tc2 (°C)",
+    "Flow_Cold_GPM": "Debit Fluida Dingin (GPM)",
+    "Titik_Lokasi": "Titik Lokasi",
+    "Waktu_Pengamatan": "Waktu Pengamatan",
+    "Intensitas_Radiasi_Wm2": "Intensitas Radiasi (W/m²)",
+    "Temp_Sekitar_C": "Suhu Lingkungan (°C)",
+    "Nama_Benda": "Nama Benda",
+    "Temp_Benda_C": "Suhu Benda (°C)",
+    "Temp_Panel_C": "Suhu Panel (°C)",
+    "Iradiasi_Wm2": "Iradiasi Surya (W/m²)",
+}
+
+
+# ==============================================================================
+# 1. PARSER GOOGLE SPREADSHEET & PEMBERSIH STRUKTUR MULTI-BLOK DATABASE
+# ==============================================================================
+def extract_gsheet_id(url_or_id: str) -> str:
+    s = str(url_or_id).strip()
+    match = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", s)
+    if match:
+        return match.group(1)
+    if re.match(r"^[a-zA-Z0-9-_]{20,}$", s):
+        return s
+    return ""
+
+
+def build_direct_gsheet_url(url_or_id: str) -> str:
+    sheet_id = extract_gsheet_id(url_or_id)
+    if sheet_id:
+        return f"https://docs.google.com/spreadsheets/d/{sheet_id}/edit?usp=sharing"
+    return DEFAULT_GSHEET_URL
+
+
+def detect_indonesian_locale(df: pd.DataFrame) -> bool:
+    """Mendeteksi apakah kolom string menggunakan koma desimal dan titik ribuan."""
+    comma_decimal_count = 0
+    dot_decimal_count = 0
+    for col in df.columns:
+        if df[col].dtype == object:
+            for val in df[col].dropna().astype(str):
+                s = val.strip().replace("\xa0", "").replace(" ", "")
+                if re.match(r"^[+-]?\d{1,3}(\.\d{3})*,\d+$", s) or re.match(r"^[+-]?\d+,\d+$", s):
+                    comma_decimal_count += 1
+                elif re.match(r"^[+-]?\d+\.\d+$", s) and not re.match(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$", s):
+                    dot_decimal_count += 1
+    return comma_decimal_count > 0 and comma_decimal_count >= dot_decimal_count
+
+
+def parse_locale_number(val, is_id_locale: bool = False) -> float:
+    """Mengonversi teks angka berformat Indonesia ('1.200', '77,18') maupun internasional ke float."""
+    if pd.isna(val):
+        return np.nan
+    if isinstance(val, (int, float, np.number)):
+        return float(val)
+
+    s = str(val).strip().replace("\xa0", "").replace(" ", "")
+    if s == "" or s.lower() in {"nan", "none", "null", "-", "#n/a", "#value!", "#ref!", "#div/0!"}:
+        return np.nan
+
+    has_dot = "." in s
+    has_comma = "," in s
+
+    if has_dot and has_comma:
+        if s.rfind(",") > s.rfind("."):
+            s = s.replace(".", "").replace(",", ".")
+        else:
+            s = s.replace(",", "")
+    elif has_comma and not has_dot:
+        if s.count(",") > 1:
+            s = s.replace(",", "")
+        else:
+            s = s.replace(",", ".")
+    elif has_dot and not has_comma:
+        if is_id_locale:
+            if re.match(r"^[+-]?\d{1,3}(\.\d{3})+$", s):
+                s = s.replace(".", "")
+        else:
+            if re.match(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$", s):
+                s = s.replace(".", "")
+
+    try:
+        return float(s)
+    except ValueError:
+        return np.nan
+
+
+def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
+    """
+    Memisahkan struktur multi-tabel pada Database Smart Measurement System terbaru:
+    1) Tabel Data Pengukuran Mentah (bagian atas)
+    2) Blok Parameter & Nilai konstanta perangkat (samping kanan atau bawah)
+    3) Mengabaikan duplikasi tabel hasil kalkulasi referensi di baris bawah (header 'No' ke-2)
+    """
+    if df_raw is None or df_raw.empty:
+        return pd.DataFrame(), {}
+
+    raw = df_raw.copy()
+    raw.columns = [LEGACY_COLUMN_ALIASES.get(str(c).strip(), str(c).strip()) for c in raw.columns]
+
+    # Ekstrak pasangan Parameter -> Nilai apabila berada di kolom samping (format Google Sheet gviz)
+    extracted_params = {}
+    if "Parameter" in raw.columns and "Nilai" in raw.columns:
+        for p_name, p_val in zip(raw["Parameter"], raw["Nilai"]):
+            p_str = str(p_name).strip() if not pd.isna(p_name) else ""
+            if p_str and p_str.lower() not in {"nan", "parameter"}:
+                num_v = parse_locale_number(p_val, is_id_locale=False)
+                if not pd.isna(num_v):
+                    extracted_params[p_str] = num_v
+
+    # Potong baris sebelum tabel referensi kedua (header "No" kedua) atau blok "Parameter" di bawah
+    first_col = raw.columns[0]
+    cut_idx = len(raw)
+    for idx, val in enumerate(raw[first_col]):
+        cell_str = str(val).strip() if not pd.isna(val) else ""
+        if idx > 0 and cell_str in {"No", "Parameter"}:
+            cut_idx = idx
+            break
+        # Cek pula bila blok Parameter diletakkan di bagian bawah CSV
+        if cell_str == "Parameter":
+            for sub_idx in range(idx + 1, len(raw)):
+                p_name = str(raw.iloc[sub_idx, 0]).strip() if not pd.isna(raw.iloc[sub_idx, 0]) else ""
+                p_val = raw.iloc[sub_idx, 1] if raw.shape[1] > 1 else np.nan
+                if p_name and p_name.lower() != "nan":
+                    num_v = parse_locale_number(p_val, is_id_locale=False)
+                    if not pd.isna(num_v):
+                        extracted_params[p_name] = num_v
+            cut_idx = idx
+            break
+
+    data_part = raw.iloc[:cut_idx].copy()
+
+    # Hapus kolom kosong (Unnamed) serta kolom Parameter/Nilai dari tabel data utama
+    drop_cols = [
+        c for c in data_part.columns
+        if re.match(r"^Unnamed:\s*\d+$", str(c), flags=re.IGNORECASE)
+        or str(c).strip() in {"Parameter", "Nilai"}
+    ]
+    data_part = data_part.drop(columns=drop_cols, errors="ignore")
+    data_part = data_part.dropna(how="all").reset_index(drop=True)
+
+    text_cols = set(text_cols or [])
+    is_id = detect_indonesian_locale(data_part)
+
+    for col in data_part.columns:
+        if col in text_cols:
+            cleaned_text = data_part[col].fillna("").astype(str).str.strip()
+            cleaned_text = cleaned_text.str.replace("_", " ", regex=False)
+            data_part[col] = cleaned_text
+            continue
+
+        if pd.api.types.is_numeric_dtype(data_part[col]):
+            data_part[col] = pd.to_numeric(data_part[col], errors="coerce")
+            continue
+
+        parsed = data_part[col].apply(lambda v: parse_locale_number(v, is_id_locale=is_id))
+        non_null_orig = data_part[col].dropna().astype(str).str.strip()
+        non_null_orig = non_null_orig[non_null_orig != ""]
+
+        if len(non_null_orig) > 0 and parsed.notna().sum() >= 0.7 * len(non_null_orig):
+            data_part[col] = parsed
+        else:
+            data_part[col] = data_part[col].fillna("").astype(str).str.strip().str.replace("_", " ", regex=False)
+
+    if "No" in data_part.columns and pd.api.types.is_numeric_dtype(data_part["No"]):
+        data_part = data_part[data_part["No"].notna()].reset_index(drop=True)
+
+    return data_part, extracted_params
+
+
+def sanitize_dataframe(df: pd.DataFrame, text_cols=None) -> pd.DataFrame:
+    cleaned_df, _ = parse_smart_sheet(df, text_cols=text_cols)
+    return cleaned_df
+
+
+def load_google_sheet(url: str, sheet_name: str, text_cols=None):
+    """Mengambil data tab Google Spreadsheet publik beserta kamus Parameter perangkatnya."""
+    sheet_id = extract_gsheet_id(url)
+    if not sheet_id:
+        raise ValueError("Tautan atau ID Google Spreadsheet tidak valid.")
+
+    raw_sheet = str(sheet_name).strip()
+    clean_sheet = LEGACY_SHEET_ALIASES.get(raw_sheet, raw_sheet)
+    gviz_url = f"https://docs.google.com/spreadsheets/d/{sheet_id}/gviz/tq?tqx=out:csv&sheet={quote(clean_sheet)}"
+
+    req = Request(gviz_url, headers={"User-Agent": "Mozilla/5.0"})
+    with urlopen(req, timeout=20) as resp:
+        raw_bytes = resp.read()
+
+    raw_text = raw_bytes.decode("utf-8-sig", errors="replace")
+    if raw_text.lstrip().startswith("<!DOCTYPE html") or "<html" in raw_text[:300].lower():
+        raise PermissionError(
+            "Akses spreadsheet masih tertutup. Ubah setelan berbagi menjadi 'Siapa saja yang memiliki link dapat melihat'."
+        )
+
+    df_raw = pd.read_csv(io.StringIO(raw_text), dtype=str)
+    if df_raw.empty:
+        raise ValueError(f"Lembar kerja '{clean_sheet}' kosong atau tidak ditemukan.")
+
+    return parse_smart_sheet(df_raw, text_cols=text_cols)
+
+
+def validate_required_columns(df: pd.DataFrame, required_cols: list, expected_sheet: str):
+    if df is None or df.empty:
+        return False, "Belum ada data yang dimuat pada sub-modul ini."
+    missing = [c for c in required_cols if c not in df.columns]
+    if missing:
+        return (
+            False,
+            f"Kolom wajib ({', '.join(missing)}) tidak tersedia pada tab aktif. "
+            f"Gunakan tab **{expected_sheet}** untuk pengujian ini.",
+        )
+    return True, ""
+
+
+def safe_div(num, den):
+    num_arr = np.asarray(num, dtype=float)
+    den_arr = np.asarray(den, dtype=float)
+    with np.errstate(divide="ignore", invalid="ignore"):
+        res = np.where((den_arr != 0) & ~np.isnan(den_arr), num_arr / den_arr, np.nan)
+    return res
+
+
+def water_properties(temp_c: float):
+    """Interpolasi densitas (kg/m³) dan viskositas kinematik (m²/s) air pada 20–40 °C."""
+    t_grid = np.array([20.0, 25.0, 30.0, 35.0, 40.0])
+    rho_grid = np.array([998.2, 997.0, 995.6, 994.0, 992.2])
+    nu_grid = np.array([1.004e-6, 0.890e-6, 0.801e-6, 0.724e-6, 0.658e-6])
+    t_val = 25.0 if pd.isna(temp_c) else float(temp_c)
+    return float(np.interp(t_val, t_grid, rho_grid)), float(np.interp(t_val, t_grid, nu_grid))
+
+
+def air_density(temp_c: float, p_atm_kpa: float = 98.8, r_gas: float = 287.05) -> float:
+    """Densitas udara (kg/m³) berdasarkan persamaan gas ideal ρ = P_atm / (R · T)."""
+    t_val = 27.5 if pd.isna(temp_c) else float(temp_c)
+    return (p_atm_kpa * 1000.0) / (r_gas * (t_val + 273.15))
+
+
+def style_plotly(fig: go.Figure, height: int = 390) -> go.Figure:
+    fig.update_layout(
+        template="plotly_white",
+        height=height,
+        margin=dict(l=16, r=16, t=48, b=16),
+        font=dict(size=12, color="#162231"),
+        title=dict(font=dict(size=14, color="#162231")),
+        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="right", x=1.0),
+    )
+    fig.update_xaxes(showgrid=True, gridcolor="#eef2f6", zeroline=False)
+    fig.update_yaxes(showgrid=True, gridcolor="#eef2f6", zeroline=False)
+    return fig
+
+
+def filter_weir_subdataset(df: pd.DataFrame, weir_mode: str) -> pd.DataFrame:
+    """Memfilter dataset Saluran Terbuka sesuai pilihan sub-modul Bendung Persegi atau Segitiga V."""
+    if df is None or df.empty or "Jenis Bendung" not in df.columns:
+        return df
+    jenis_lower = df["Jenis Bendung"].astype(str).str.strip().str.lower()
+    if weir_mode == "persegi":
+        return df[jenis_lower.str.contains("persegi")].reset_index(drop=True)
+    if weir_mode == "segitiga":
+        return df[jenis_lower.str.contains("segitiga") | jenis_lower.str.contains("v")].reset_index(drop=True)
+    return df.reset_index(drop=True)
+
+
+# ==============================================================================
+# 2. DATASET STANDAR PRAKTIKUM (SELARAS DENGAN 13 TAB SPREADSHEET TERBARU)
+# ==============================================================================
+def get_builtin_data(tab_name: str, weir_filter: str = None) -> pd.DataFrame:
+    if tab_name == "Data Pengukuran":
+        return pd.DataFrame({
+            "No": list(range(1, 16)),
+            "Waktu Aktual": [f"2026-12-05 08:00:{i*5:02d}" if i < 12 else f"2026-12-05 08:01:{(i-12)*5:02d}" for i in range(15)],
+            "Interval Waktu (detik)": [0] + [5] * 14,
+            "Suhu (°C)": [25.10, 25.25, 25.40, 25.35, 25.50, 25.62, 25.70, 25.65, 25.80, 25.92, 26.05, 26.12, 26.08, 26.20, 26.30],
+            "Tekanan (Pa)": [101325.0, 101340.0, 101310.0, 101355.0, 101380.0, 101395.0, 101410.0, 101400.0, 101425.0, 101450.0, 101435.0, 101460.0, 101475.0, 101490.0, 101505.0],
+            "Arus Listrik (A)": [2.01, 2.04, 1.98, 2.05, 2.10, 2.08, 2.12, 2.15, 2.11, 2.18, 2.14, 2.20, 2.16, 2.22, 2.25],
+            "Tegangan Listrik (V)": [12.05, 12.02, 11.98, 12.10, 12.15, 12.12, 12.08, 12.18, 12.14, 12.20, 12.16, 12.22, 12.19, 12.25, 12.28],
+            "Daya Listrik (W)": [24.22, 24.52, 23.72, 24.81, 25.52, 25.21, 25.61, 26.19, 25.62, 26.60, 26.02, 26.88, 26.33, 27.20, 27.61],
+        })
+    if tab_name == "Konversi Satuan":
+        base = get_builtin_data("Data Pengukuran")
+        return pd.DataFrame({
+            "No": base["No"],
+            "Waktu Aktual": base["Waktu Aktual"],
+            "Interval Waktu (detik)": base["Interval Waktu (detik)"],
+            "Suhu (°C)": base["Suhu (°C)"],
+            "Suhu (°F)": np.round(base["Suhu (°C)"] * 9.0 / 5.0 + 32.0, 2),
+            "Suhu (K)": np.round(base["Suhu (°C)"] + 273.15, 2),
+            "Tekanan (Pa)": base["Tekanan (Pa)"],
+            "Tekanan (kPa)": np.round(base["Tekanan (Pa)"] / 1000.0, 3),
+            "Tekanan (bar)": np.round(base["Tekanan (Pa)"] / 100000.0, 5),
+            "Arus Listrik (A)": base["Arus Listrik (A)"],
+            "Arus Listrik (mA)": np.round(base["Arus Listrik (A)"] * 1000.0, 1),
+            "Tegangan Listrik (V)": base["Tegangan Listrik (V)"],
+            "Tegangan Listrik (mV)": np.round(base["Tegangan Listrik (V)"] * 1000.0, 1),
+            "Daya Listrik (W)": base["Daya Listrik (W)"],
+            "Daya Listrik (kW)": np.round(base["Daya Listrik (W)"] / 1000.0, 5),
+        })
+    if tab_name == "1. Pengukuran Laju Aliran dengan Venturi":
+        return pd.DataFrame({
+            "No": [1, 2, 3, 4, 5, 6, 7, 8],
             "Kecepatan Pompa (rpm)": [1200, 1400, 1600, 1800, 2000, 2200, 2400, 2600],
-            "Debit Orifice (m³/s)": [
-                0.000455, 0.000577, 0.000701, 0.000819,
-                0.000935, 0.001050, 0.001172, 0.001283,
-            ],
+            "Debit Orifice (m³/s)": [0.000455, 0.000577, 0.000701, 0.000819, 0.000935, 0.001050, 0.001172, 0.001283],
             "Beda Tinggi Venturi (m)": [0.045, 0.072, 0.105, 0.142, 0.185, 0.232, 0.285, 0.340],
             "Suhu Air (°C)": [26.5, 26.8, 26.9, 27.1, 27.3, 27.3, 27.5, 27.8],
-        }
-    ),
-    "MF2 Rugi Pipa Material": pd.DataFrame(
-        {
+        })
+    if tab_name == "2. Pengujian Rugi-Rugi Aliran pada Pipa - Material":
+        return pd.DataFrame({
             "No": list(range(1, 13)),
             "Jenis Pipa": ["PVC"] * 3 + ["Akrilik"] * 3 + ["Tembaga"] * 3 + ["Galvanis"] * 3,
             "Panjang Pipa (m)": [2.0] * 12,
             "Diameter Dalam (m)": [0.0254] * 3 + [0.0240] * 3 + [0.0220] * 3 + [0.0254] * 3,
             "Debit Aliran (m³/s)": [0.00035, 0.00055, 0.00075] * 4,
             "Tekanan Masuk P1 (bar)": [2.008, 2.098, 2.188] * 4,
-            "Tekanan Keluar P2 (bar)": [
-                2.003, 2.087, 2.169,
-                2.002, 2.084, 2.163,
-                1.998, 2.077, 2.151,
-                2.001, 2.082, 2.159,
-            ],
-        }
-    ),
-    "MF2 Rugi Pipa Katup": pd.DataFrame(
-        {
+            "Tekanan Keluar P2 (bar)": [2.003, 2.087, 2.169, 2.002, 2.084, 2.163, 1.998, 2.077, 2.151, 2.001, 2.082, 2.159],
+        })
+    if tab_name == "2. Pengujian Rugi-Rugi Aliran pada Pipa - Katup":
+        return pd.DataFrame({
             "No": list(range(1, 11)),
             "Jenis Pipa": ["PVC"] * 5 + ["Galvanis"] * 5,
             "Bukaan Katup (°)": [15, 30, 45, 60, 75] * 2,
             "Debit Aliran (m³/s)": [0.00028, 0.00042, 0.00056, 0.00068, 0.00078] * 2,
             "Tekanan Masuk P1 (bar)": [2.200, 2.125, 2.050, 1.975, 1.900] * 2,
-            "Tekanan Keluar P2 (bar)": [
-                2.172, 2.100, 2.028, 1.957, 1.883,
-                2.171, 2.099, 2.025, 1.952, 1.874,
-            ],
-        }
-    ),
-    "MF3 Fan Venturi": pd.DataFrame(
-        {
+            "Tekanan Keluar P2 (bar)": [2.172, 2.100, 2.028, 1.957, 1.883, 2.171, 2.099, 2.025, 1.952, 1.874],
+        })
+    if tab_name == "3. Fan - Venturi":
+        return pd.DataFrame({
             "No": list(range(1, 16)),
             "Suhu Udara (°C)": [27.2] * 3 + [27.4] * 3 + [27.6] * 3 + [27.8] * 3 + [28.0] * 3,
-            "Beda Tekanan Statis ΔP (kPa)": [
-                0.0248, 0.0203, 0.0160, 0.0965, 0.0816, 0.0648,
-                0.2236, 0.1795, 0.1424, 0.3874, 0.3211, 0.2554,
-                0.6183, 0.5145, 0.3936,
-            ],
-            "Beda Tekanan Venturi ΔP (kPa)": [
-                0.0018, 0.0079, 0.0158, 0.0073, 0.0326, 0.0649,
-                0.0164, 0.0708, 0.1409, 0.0289, 0.1297, 0.2529,
-                0.0447, 0.1966, 0.4029,
-            ],
+            "Beda Tekanan Statis ΔP (kPa)": [0.0248, 0.0203, 0.0160, 0.0965, 0.0816, 0.0648, 0.2236, 0.1795, 0.1424, 0.3874, 0.3211, 0.2554, 0.6183, 0.5145, 0.3936],
+            "Beda Tekanan Venturi ΔP (kPa)": [0.0018, 0.0079, 0.0158, 0.0073, 0.0326, 0.0649, 0.0164, 0.0708, 0.1409, 0.0289, 0.1297, 0.2529, 0.0447, 0.1966, 0.4029],
             "Putaran Fan (rpm)": [500] * 3 + [1000] * 3 + [1500] * 3 + [2000] * 3 + [2500] * 3,
             "Tegangan Listrik (V)": [80.0] * 3 + [115.0] * 3 + [150.0] * 3 + [185.0] * 3 + [220.0] * 3,
-            "Arus Listrik (A)": [
-                0.67, 0.75, 0.83, 1.04, 1.12, 1.20,
-                1.55, 1.63, 1.71, 2.17, 2.25, 2.33,
-                2.89, 2.97, 3.05,
-            ],
+            "Arus Listrik (A)": [0.67, 0.75, 0.83, 1.04, 1.12, 1.20, 1.55, 1.63, 1.71, 2.17, 2.25, 2.33, 2.89, 2.97, 3.05],
             "Celah Keluaran (cm)": [2, 6, 10] * 5,
-        }
-    ),
-    "MF3 Fan Pitot": pd.DataFrame(
-        {
-            "No": list(range(1, 20)),
-            "Suhu Udara (°C)": [27.3] * 6 + [27.6] * 6 + [27.9] * 7,
-            "Tekanan Statis Ps4 (kPa)": [0.0163] * 6 + [0.1462] * 6 + [0.4062] * 6 + [0.2925],
+        })
+    if tab_name == "3. Fan - Pitot":
+        return pd.DataFrame({
+            "No": list(range(1, 25)),
+            "Suhu Udara (°C)": [27.3] * 6 + [27.6] * 6 + [27.9] * 6 + [27.9] * 6,
+            "Tekanan Statis Ps4 (kPa)": [0.0163] * 6 + [0.1462] * 6 + [0.4062] * 6 + [0.2925] * 6,
             "Beda Tekanan Pitot ΔP (kPa)": [
                 0.0073, 0.0073, 0.0066, 0.0058, 0.0046, 0.0029,
                 0.0678, 0.0621, 0.0603, 0.0520, 0.0399, 0.0264,
                 0.1875, 0.1754, 0.1658, 0.1447, 0.1158, 0.0757,
-                0.2513,
+                0.2513, 0.2463, 0.2263, 0.1957, 0.1562, 0.1032,
             ],
-            "Putaran Fan (rpm)": [500] * 6 + [1500] * 6 + [2500] * 7,
-            "Tegangan Listrik (V)": [80.8] * 6 + [150.4] * 6 + [220.0] * 7,
-            "Arus Listrik (A)": [0.67] * 6 + [1.58] * 6 + [2.98] * 7,
-            "Posisi Pitot Y (cm)": [0, 1, 2, 3, 4, 5] * 3 + [0],
-            "Kondisi Katup": ["Terbuka"] * 18 + ["No Valve"],
-        }
-    ),
-    "MF4 Saluran Terbuka": pd.DataFrame(
-        {
+            "Putaran Fan (rpm)": [500] * 6 + [1500] * 6 + [2500] * 6 + [2500] * 6,
+            "Tegangan Listrik (V)": [80.8] * 6 + [150.4] * 6 + [220.0] * 6 + [220.0] * 6,
+            "Arus Listrik (A)": [0.67] * 6 + [1.58] * 6 + [2.98] * 6 + [2.98] * 6,
+            "Posisi Pitot Y (cm)": [0, 1, 2, 3, 4, 5] * 4,
+            "Kondisi Katup": ["Terbuka"] * 18 + ["No Valve"] * 6,
+        })
+    if tab_name == "4. Pengukuran Aliran Tunak di Saluran Terbuka":
+        full_df = pd.DataFrame({
             "No": list(range(1, 11)),
             "Jenis Bendung": ["Persegi"] * 5 + ["Segitiga V"] * 5,
             "Lebar Bendung B (m)": [0.05] * 5 + [0.00] * 5,
@@ -146,20 +571,23 @@ DEFAULT_DATASETS = {
             "Tinggi Muka Air H (m)": [0.015, 0.022, 0.030, 0.038, 0.046, 0.025, 0.035, 0.045, 0.055, 0.065],
             "Volume Tangki (L)": [15.0] * 5 + [10.0] * 5,
             "Waktu Pengisian (s)": [89.13, 50.33, 32.03, 22.40, 16.86, 125.17, 54.57, 28.92, 17.28, 11.64],
-        }
-    ),
-    "PP1 Konduksi": pd.DataFrame(
-        {
+        })
+        if weir_filter in {"persegi", "segitiga"}:
+            sub = filter_weir_subdataset(full_df, weir_filter)
+            sub["No"] = list(range(1, len(sub) + 1))
+            return sub
+        return full_df
+    if tab_name == "1. Perpindahan Panas Konduksi":
+        return pd.DataFrame({
             "No": list(range(1, 17)),
             "Waktu (menit)": list(range(0, 16)),
             "Suhu T1 (°C)": [28.3, 36.8, 43.8, 49.3, 54.0, 57.3, 59.8, 62.2, 63.8, 65.3, 66.0, 66.9, 67.5, 67.8, 68.6, 68.9],
             "Suhu T2 (°C)": [27.5, 30.5, 32.9, 35.2, 37.0, 38.4, 39.8, 40.9, 42.0, 42.4, 43.0, 43.5, 43.6, 44.3, 44.6, 45.2],
             "Tegangan Listrik (V)": [84.9, 85.1, 85.0, 84.6, 85.3, 85.2, 85.2, 84.7, 85.4, 84.6, 85.2, 85.7, 84.7, 84.8, 85.0, 84.8],
             "Arus Listrik (A)": [0.412, 0.420, 0.415, 0.422, 0.415, 0.428, 0.416, 0.418, 0.424, 0.414, 0.421, 0.427, 0.412, 0.421, 0.421, 0.424],
-        }
-    ),
-    "PP2 Konveksi HE": pd.DataFrame(
-        {
+        })
+    if tab_name == "2. Perpindahan Panas Konveksi":
+        return pd.DataFrame({
             "No": list(range(1, 9)),
             "Fluida Panas": ["Air"] * 8,
             "Suhu Dinding Dalam (°C)": [66.8, 65.6, 64.6, 63.7, 63.0, 62.5, 62.2, 62.0],
@@ -170,864 +598,1601 @@ DEFAULT_DATASETS = {
             "Suhu Masuk Dingin Tc1 (°C)": [26.4, 26.8, 27.3, 27.8, 28.2, 28.5, 28.7, 28.8],
             "Suhu Keluar Dingin Tc2 (°C)": [35.6, 35.4, 35.2, 35.1, 35.0, 34.9, 34.9, 34.8],
             "Debit Fluida Dingin (GPM)": [1.8] * 8,
-        }
-    ),
-    "PP3 Radiasi Intensitas": pd.DataFrame(
-        {
-            "No": list(range(1, 19)),
-            "Titik Lokasi": [
-                "Titik 1 (Lapangan Terbuka)", "Titik 2 (Atap Gedung)",
-                "Titik 3 (Halaman Parkir)", "Titik 4 (Koridor Semi-Terbuka)",
-                "Titik 5 (Bawah Pohon)", "Titik 6 (Teras Lab)",
-            ] * 3,
-            "Waktu Pengamatan": ["10:00"] * 6 + ["10:05"] * 6 + ["10:10"] * 6,
-            "Intensitas Radiasi (W/m²)": [
-                850.1, 904.4, 824.2, 412.4, 247.0, 532.8,
-                876.1, 939.7, 842.8, 414.5, 266.1, 547.0,
-                893.5, 966.0, 853.2, 436.8, 266.5, 549.9,
-            ],
-            "Suhu Lingkungan (°C)": [
-                32.4, 32.6, 32.3, 30.6, 30.0, 31.1,
-                32.7, 32.9, 32.5, 30.8, 30.2, 31.3,
-                32.9, 33.2, 32.7, 31.0, 30.4, 31.5,
-            ],
-        }
-    ),
-    "PP3 Radiasi Benda Hitam": pd.DataFrame(
-        {
-            "No": list(range(1, 16)),
-            "Nama Benda": [
-                "Pelat Besi Hitam", "Pelat Aluminium Hitam",
-                "Pelat Tembaga Hitam", "Pelat Akrilik Hitam", "Pelat Kayu Hitam",
-            ] * 3,
-            "Waktu Pengamatan": ["0 menit"] * 5 + ["10 menit"] * 5 + ["20 menit"] * 5,
-            "Intensitas Radiasi (W/m²)": [840.0] * 5 + [865.0] * 5 + [890.0] * 5,
-            "Suhu Benda (°C)": [
-                30.0, 30.0, 30.2, 30.3, 30.3,
-                37.5, 38.5, 39.3, 36.0, 35.8,
-                41.3, 42.8, 43.5, 39.5, 37.9,
-            ],
-            "Suhu Lingkungan (°C)": [30.2] * 5 + [30.6] * 5 + [31.0] * 5,
-        }
-    ),
-    "PP3 Radiasi Solar PV": pd.DataFrame(
-        {
+        })
+    if tab_name == "3. Perpindahan Panas Radiasi - Intensitas":
+        lokasi = [
+            "Titik 1 (Lapangan Terbuka)",
+            "Titik 2 (Atap Gedung)",
+            "Titik 3 (Halaman Parkir)",
+            "Titik 4 (Koridor Semi-Terbuka)",
+            "Titik 5 (Bawah Pohon)",
+            "Titik 6 (Teras Lab)",
+        ]
+        waktu = ["10:00:00", "10:05:00", "10:10:00", "10:15:00"]
+        intensitas = [
+            850.1, 904.4, 824.2, 412.4, 247.0, 532.8,
+            876.1, 939.7, 842.8, 414.5, 266.1, 547.0,
+            893.5, 966.0, 853.2, 436.8, 266.5, 549.9,
+            932.2, 986.9, 888.1, 455.9, 261.4, 563.7,
+        ]
+        temp = [
+            32.4, 32.6, 32.3, 30.6, 30.0, 31.1,
+            32.7, 32.9, 32.5, 30.8, 30.2, 31.3,
+            32.9, 33.2, 32.7, 31.0, 30.4, 31.5,
+            33.2, 33.4, 33.0, 31.3, 30.5, 31.7,
+        ]
+        return pd.DataFrame({
+            "No": list(range(1, 25)),
+            "Titik Lokasi": lokasi * 4,
+            "Waktu Pengamatan": [w for w in waktu for _ in range(6)],
+            "Intensitas Radiasi (W/m²)": intensitas,
+            "Suhu Lingkungan (°C)": temp,
+        })
+    if tab_name == "3. Perpindahan Panas Radiasi - Benda Hitam":
+        benda = ["Pelat Besi Hitam", "Pelat Aluminium Hitam", "Pelat Tembaga Hitam", "Pelat Akrilik Hitam", "Pelat Kayu Hitam"]
+        waktu = ["0 menit", "10 menit", "20 menit", "30 menit", "40 menit"]
+        irad = [840.0] * 5 + [865.0] * 5 + [890.0] * 5 + [905.0] * 5 + [895.0] * 5
+        tb = [
+            30.0, 30.0, 30.2, 30.3, 30.3,
+            37.5, 38.5, 39.3, 36.0, 35.8,
+            41.3, 42.8, 43.5, 39.5, 37.9,
+            43.6, 45.7, 46.4, 41.1, 39.2,
+            44.6, 47.3, 48.1, 42.1, 40.6,
+        ]
+        ts = [30.2] * 5 + [30.6] * 5 + [31.0] * 5 + [31.4] * 5 + [31.8] * 5
+        return pd.DataFrame({
+            "No": list(range(1, 26)),
+            "Nama Benda": benda * 5,
+            "Waktu Pengamatan": [w for w in waktu for _ in range(5)],
+            "Intensitas Radiasi (W/m²)": irad,
+            "Suhu Benda (°C)": tb,
+            "Suhu Lingkungan (°C)": ts,
+        })
+    if tab_name == "3. Perpindahan Panas Radiasi - Solar PV":
+        return pd.DataFrame({
             "No": list(range(1, 9)),
-            "Waktu Pengamatan": ["09:30", "09:45", "10:00", "10:15", "10:30", "10:45", "11:00", "11:15"],
+            "Waktu Pengamatan": ["09:30:00", "09:45:00", "10:00:00", "10:15:00", "10:30:00", "10:45:00", "11:00:00", "11:15:00"],
             "Suhu Lingkungan (°C)": [28.5, 29.1, 29.8, 30.4, 31.0, 31.6, 32.1, 32.0],
             "Suhu Panel (°C)": [43.9, 46.1, 48.6, 50.7, 52.8, 54.5, 55.6, 54.6],
             "Iradiasi Surya (W/m²)": [640.0, 710.0, 785.0, 845.0, 910.0, 955.0, 980.0, 940.0],
             "Tegangan Output (V)": [20.13, 19.92, 19.80, 19.66, 19.45, 19.41, 19.35, 19.44],
             "Arus Output (A)": [2.06, 2.23, 2.48, 2.71, 2.92, 3.06, 3.21, 3.02],
-        }
-    ),
-    "Data Pengukuran": pd.DataFrame(
-        {
-            "No": list(range(1, 11)),
-            "Waktu Aktual": [f"2026-12-05 08:00:{i*5:02d}" for i in range(10)],
-            "Interval Waktu (detik)": [0] + [5] * 9,
-            "Suhu (°C)": [25.10, 25.25, 25.40, 25.35, 25.50, 25.62, 25.70, 25.65, 25.80, 25.92],
-            "Tekanan (Pa)": [101325.0, 101340.0, 101310.0, 101355.0, 101380.0, 101395.0, 101410.0, 101400.0, 101425.0, 101450.0],
-            "Arus Listrik (A)": [2.01, 2.04, 1.98, 2.05, 2.10, 2.08, 2.12, 2.15, 2.11, 2.18],
-            "Tegangan Listrik (V)": [12.05, 12.02, 11.98, 12.10, 12.15, 12.12, 12.08, 12.18, 12.14, 12.20],
-            "Daya Listrik (W)": [24.22, 24.52, 23.72, 24.81, 25.52, 25.21, 25.61, 26.19, 25.62, 26.60],
-        }
-    ),
-}
+        })
+    return pd.DataFrame()
 
-MODULES = {
+
+# ==============================================================================
+# 3. FUNGSI KALKULASI TEKNIK (SELARAS DENGAN RUMUS DATABASE TERBARU)
+# ==============================================================================
+def process_monitoring_umum(df: pd.DataFrame) -> pd.DataFrame:
+    out = df.copy()
+    if "Suhu (°C)" in out.columns:
+        out["Suhu (°F)"] = np.round(out["Suhu (°C)"] * 9.0 / 5.0 + 32.0, 2)
+        out["Suhu (K)"] = np.round(out["Suhu (°C)"] + 273.15, 2)
+    if "Tekanan (Pa)" in out.columns:
+        out["Tekanan (kPa)"] = np.round(out["Tekanan (Pa)"] / 1000.0, 3)
+        out["Tekanan (bar)"] = np.round(out["Tekanan (Pa)"] / 100000.0, 5)
+    if "Arus Listrik (A)" in out.columns:
+        out["Arus Listrik (mA)"] = np.round(out["Arus Listrik (A)"] * 1000.0, 1)
+    if "Tegangan Listrik (V)" in out.columns:
+        out["Tegangan Listrik (mV)"] = np.round(out["Tegangan Listrik (V)"] * 1000.0, 1)
+    if "Daya Listrik (W)" in out.columns:
+        out["Daya Listrik (kW)"] = np.round(out["Daya Listrik (W)"] / 1000.0, 5)
+    elif "Tegangan Listrik (V)" in out.columns and "Arus Listrik (A)" in out.columns:
+        out["Daya Listrik (W)"] = np.round(out["Tegangan Listrik (V)"] * out["Arus Listrik (A)"], 3)
+        out["Daya Listrik (kW)"] = np.round(out["Daya Listrik (W)"] / 1000.0, 5)
+    return out
+
+
+def calc_mf1_venturi(df: pd.DataFrame, d1_m: float, d2_m: float, cd_venturi: float, rho_air: float = 997.0) -> pd.DataFrame:
+    """
+    Perhitungan laju aliran Venturimeter sesuai Database Smart Measurement System terbaru:
+    D1 = 0.032 m, D2 = 0.023 m, Cd = 0.98, rho = 997 kg/m³, g = 9.81 m/s².
+    """
+    out = df.copy()
+    g = 9.81
+    a1 = math.pi * (d1_m ** 2) / 4.0
+    a2 = math.pi * (d2_m ** 2) / 4.0
+    beta = d2_m / d1_m if d1_m > 0 else np.nan
+    denom_geom = max(1e-12, 1.0 - beta ** 4) if not pd.isna(beta) else np.nan
+
+    h_venturi = pd.to_numeric(out["Beda Tinggi Venturi (m)"], errors="coerce")
+    q_orifice = pd.to_numeric(out["Debit Orifice (m³/s)"], errors="coerce")
+    temp_c = pd.to_numeric(out["Suhu Air (°C)"], errors="coerce") if "Suhu Air (°C)" in out.columns else pd.Series(27.0, index=out.index)
+
+    dp_pa = rho_air * g * np.maximum(0.0, h_venturi)
+    q_teori = a2 * np.sqrt((2.0 * g * np.maximum(0.0, h_venturi)) / denom_geom)
+    q_aktual = cd_venturi * q_teori
+    v1 = safe_div(q_aktual, a1)
+    v2 = safe_div(q_aktual, a2)
+    selisih_pct = safe_div(np.abs(q_orifice - q_aktual), q_orifice) * 100.0
+
+    re_list = []
+    for t_val, v_val in zip(temp_c, v2):
+        _, nu = water_properties(t_val)
+        re_list.append((v_val * d2_m / nu) if (not pd.isna(v_val) and nu > 0) else np.nan)
+
+    out["Beda Tekanan Venturi ΔP (Pa)"] = np.round(dp_pa, 3)
+    out["Debit Teoritis Venturi (m³/s)"] = np.round(q_teori, 6)
+    out["Debit Aktual Venturi (m³/s)"] = np.round(q_aktual, 6)
+    out["Debit Aktual Venturi (L/s)"] = np.round(q_aktual * 1000.0, 4)
+    out["Kecepatan Aliran Pipa V1 (m/s)"] = np.round(v1, 4)
+    out["Kecepatan Leher Venturi V2 (m/s)"] = np.round(v2, 4)
+    out["Selisih Debit vs Orifice (%)"] = np.round(selisih_pct, 2)
+    out["Bilangan Reynolds Leher"] = np.round(re_list, 1)
+    return out
+
+
+def calc_mf2_material(df: pd.DataFrame, rho_air: float = 997.0, nu_air: float = 8.9e-7) -> pd.DataFrame:
+    out = df.copy()
+    g = 9.81
+
+    L = pd.to_numeric(out["Panjang Pipa (m)"], errors="coerce")
+    D = pd.to_numeric(out["Diameter Dalam (m)"], errors="coerce")
+    Q = pd.to_numeric(out["Debit Aliran (m³/s)"], errors="coerce")
+    P1 = pd.to_numeric(out["Tekanan Masuk P1 (bar)"], errors="coerce")
+    P2 = pd.to_numeric(out["Tekanan Keluar P2 (bar)"], errors="coerce")
+
+    A = math.pi * (D ** 2) / 4.0
+    V = safe_div(Q, A)
+    dp_pa = np.maximum(0.0, (P1 - P2) * 1e5)
+    hf = safe_div(dp_pa, rho_air * g)
+    f_darcy = safe_div(hf * 2.0 * g * D, L * (V ** 2))
+    Re = safe_div(V * D, nu_air)
+
+    jenis_aliran = []
+    for re_val in Re:
+        if pd.isna(re_val):
+            jenis_aliran.append("-")
+        elif re_val < 2300:
+            jenis_aliran.append("Laminer")
+        elif re_val <= 4000:
+            jenis_aliran.append("Transisi")
+        else:
+            jenis_aliran.append("Turbulen")
+
+    out["Luas Penampang A (m²)"] = np.round(A, 6)
+    out["Kecepatan Aliran v (m/s)"] = np.round(V, 4)
+    out["Bilangan Reynolds (Re)"] = np.round(Re, 1)
+    out["Jenis Aliran"] = jenis_aliran
+    out["Penurunan Tekanan ΔP (Pa)"] = np.round(dp_pa, 2)
+    out["Head Loss Mayor hf (m)"] = np.round(hf, 5)
+    out["Faktor Gesekan Darcy (f)"] = np.round(f_darcy, 5)
+    return out
+
+
+def calc_mf2_katup(df: pd.DataFrame, d_katup_m: float = 0.0254, rho_air: float = 997.0) -> pd.DataFrame:
+    out = df.copy()
+    g = 9.81
+    A = math.pi * (d_katup_m ** 2) / 4.0
+
+    Q = pd.to_numeric(out["Debit Aliran (m³/s)"], errors="coerce")
+    P1 = pd.to_numeric(out["Tekanan Masuk P1 (bar)"], errors="coerce")
+    P2 = pd.to_numeric(out["Tekanan Keluar P2 (bar)"], errors="coerce")
+
+    V = safe_div(Q, A)
+    dp_pa = np.maximum(0.0, (P1 - P2) * 1e5)
+    hm = safe_div(dp_pa, rho_air * g)
+    kl = safe_div(hm * 2.0 * g, V ** 2)
+
+    out["Kecepatan Aliran v (m/s)"] = np.round(V, 4)
+    out["Penurunan Tekanan Katup ΔP (Pa)"] = np.round(dp_pa, 2)
+    out["Head Loss Minor hm (m)"] = np.round(hm, 5)
+    out["Koefisien Kerugian Katup (K)"] = np.round(kl, 4)
+    return out
+
+
+def calc_mf3_fan_venturi(
+    df: pd.DataFrame,
+    d1_m: float = 0.145,
+    d2_m: float = 0.0949,
+    koef_ekspansi: float = 1.05,
+    p_atm_kpa: float = 98.8,
+    cosphi: float = 1.0,
+) -> pd.DataFrame:
+    """
+    Perhitungan Performa Fan menggunakan Tabung Venturi sesuai Database terbaru:
+    d1 = 0.145 m, d2 = 0.0949 m, α·ε = 1.05, P_atm = 98.8 kPa, R = 287.05 J/kg·K.
+    """
+    out = df.copy()
+    a1 = math.pi * (d1_m ** 2) / 4.0
+    a2 = math.pi * (d2_m ** 2) / 4.0
+    beta = d2_m / d1_m if d1_m > 0 else np.nan
+    denom_geom = max(1e-12, 1.0 - beta ** 4) if not pd.isna(beta) else np.nan
+
+    temp_c = pd.to_numeric(out["Suhu Udara (°C)"], errors="coerce")
+    dp_fan_pa = np.maximum(0.0, pd.to_numeric(out["Beda Tekanan Statis ΔP (kPa)"], errors="coerce") * 1000.0)
+    dp_ven_pa = np.maximum(0.0, pd.to_numeric(out["Beda Tekanan Venturi ΔP (kPa)"], errors="coerce") * 1000.0)
+    V_volt = pd.to_numeric(out["Tegangan Listrik (V)"], errors="coerce")
+    I_amp = pd.to_numeric(out["Arus Listrik (A)"], errors="coerce")
+
+    rho = temp_c.apply(lambda t: air_density(t, p_atm_kpa=p_atm_kpa))
+    Q_udara = koef_ekspansi * a2 * np.sqrt(safe_div(2.0 * dp_ven_pa, rho * denom_geom))
+    v1 = safe_div(Q_udara, a1)
+    v2 = safe_div(Q_udara, a2)
+    P_listrik = V_volt * I_amp * cosphi
+    P_fluida = Q_udara * dp_fan_pa
+    efisiensi = safe_div(P_fluida, P_listrik) * 100.0
+
+    out["Massa Jenis Udara ρ (kg/m³)"] = np.round(rho, 5)
+    out["Debit Udara Q (m³/s)"] = np.round(Q_udara, 6)
+    out["Debit Udara Q (L/s)"] = np.round(Q_udara * 1000.0, 3)
+    out["Kecepatan Pipa V1 (m/s)"] = np.round(v1, 4)
+    out["Kecepatan Leher V2 (m/s)"] = np.round(v2, 4)
+    out["Daya Listrik Input (W)"] = np.round(P_listrik, 3)
+    out["Daya Fluida Fan (W)"] = np.round(P_fluida, 4)
+    out["Efisiensi Fan η (%)"] = np.round(efisiensi, 2)
+    return out
+
+
+def calc_mf3_fan_pitot(
+    df: pd.DataFrame,
+    d_saluran_m: float = 0.095,
+    p_atm_kpa: float = 98.8,
+    mu_udara: float = 1.85e-5,
+) -> pd.DataFrame:
+    """
+    Perhitungan Distribusi Kecepatan & Debit Fan menggunakan Tabung Pitot sesuai Database terbaru:
+    d = 0.095 m, A = 0.00708822 m², P_atm = 98.8 kPa, μ = 1.85e-05 Pa·s.
+    """
+    out = df.copy()
+    area_saluran = math.pi * (d_saluran_m ** 2) / 4.0
+
+    temp_c = pd.to_numeric(out["Suhu Udara (°C)"], errors="coerce")
+    dp_pitot_pa = np.maximum(0.0, pd.to_numeric(out["Beda Tekanan Pitot ΔP (kPa)"], errors="coerce") * 1000.0)
+    V_volt = pd.to_numeric(out["Tegangan Listrik (V)"], errors="coerce") if "Tegangan Listrik (V)" in out.columns else pd.Series(np.nan, index=out.index)
+    I_amp = pd.to_numeric(out["Arus Listrik (A)"], errors="coerce") if "Arus Listrik (A)" in out.columns else pd.Series(np.nan, index=out.index)
+
+    rho = temp_c.apply(lambda t: air_density(t, p_atm_kpa=p_atm_kpa))
+    v_lokal = np.sqrt(safe_div(2.0 * dp_pitot_pa, rho))
+    q_aliran = area_saluran * v_lokal
+    re_udara = safe_div(rho * v_lokal * d_saluran_m, mu_udara)
+    p_listrik = V_volt * I_amp
+
+    out["Massa Jenis Udara ρ (kg/m³)"] = np.round(rho, 5)
+    out["Kecepatan Lokal Pitot v (m/s)"] = np.round(v_lokal, 4)
+    out["Debit Aliran Q (m³/s)"] = np.round(q_aliran, 6)
+    out["Debit Aliran Q (L/s)"] = np.round(q_aliran * 1000.0, 3)
+    out["Bilangan Reynolds (Re)"] = np.round(re_udara, 1)
+    if p_listrik.notna().any():
+        out["Daya Listrik Input (W)"] = np.round(p_listrik, 3)
+    return out
+
+
+def calc_mf4_bendung_persegi(df: pd.DataFrame, lebar_b_default: float = 0.05, g: float = 9.81) -> pd.DataFrame:
+    """
+    Kalkulasi khusus Sub-Modul Bendung Persegi (Rectangular Weir):
+    Q_teori = (2/3) * B * sqrt(2*g) * H^(3/2)
+    """
+    out = filter_weir_subdataset(df, "persegi")
+    if out.empty:
+        return out
+
+    vol_m3 = pd.to_numeric(out["Volume Tangki (L)"], errors="coerce") / 1000.0
+    waktu_s = pd.to_numeric(out["Waktu Pengisian (s)"], errors="coerce")
+    H = pd.to_numeric(out["Tinggi Muka Air H (m)"], errors="coerce")
+
+    if "Lebar Bendung B (m)" in out.columns:
+        B_col = pd.to_numeric(out["Lebar Bendung B (m)"], errors="coerce")
+        B_eff = np.where((B_col.isna()) | (B_col <= 0), lebar_b_default, B_col)
+    else:
+        B_eff = np.full(len(out), lebar_b_default)
+
+    q_aktual = safe_div(vol_m3, waktu_s)
+    q_teori = (2.0 / 3.0) * B_eff * math.sqrt(2.0 * g) * (np.maximum(0.0, H) ** 1.5)
+    cd = safe_div(q_aktual, q_teori)
+
+    out["Debit Aktual (L/s)"] = np.round(q_aktual * 1000.0, 4)
+    out["Debit Aktual (m³/s)"] = np.round(q_aktual, 6)
+    out["Debit Teoritis Persegi (m³/s)"] = np.round(q_teori, 6)
+    out["Koefisien Debit Cd"] = np.round(cd, 4)
+    return out
+
+
+def calc_mf4_bendung_segitiga(df: pd.DataFrame, setengah_sudut_default: float = 30.0, g: float = 9.81) -> pd.DataFrame:
+    """
+    Kalkulasi khusus Sub-Modul Bendung Segitiga V (V-Notch Weir):
+    Q_teori = (8/15) * tan(α) * sqrt(2*g) * H^(5/2)
+    """
+    out = filter_weir_subdataset(df, "segitiga")
+    if out.empty:
+        return out
+
+    vol_m3 = pd.to_numeric(out["Volume Tangki (L)"], errors="coerce") / 1000.0
+    waktu_s = pd.to_numeric(out["Waktu Pengisian (s)"], errors="coerce")
+    H = pd.to_numeric(out["Tinggi Muka Air H (m)"], errors="coerce")
+
+    if "Setengah Sudut α (°)" in out.columns:
+        alfa_col = pd.to_numeric(out["Setengah Sudut α (°)"], errors="coerce")
+        alfa_eff = np.where((alfa_col.isna()) | (alfa_col <= 0), setengah_sudut_default, alfa_col)
+    else:
+        alfa_eff = np.full(len(out), setengah_sudut_default)
+
+    tan_alfa = np.tan(np.radians(alfa_eff))
+    q_aktual = safe_div(vol_m3, waktu_s)
+    q_teori = (8.0 / 15.0) * tan_alfa * math.sqrt(2.0 * g) * (np.maximum(0.0, H) ** 2.5)
+    cd = safe_div(q_aktual, q_teori)
+
+    out["Debit Aktual (L/s)"] = np.round(q_aktual * 1000.0, 4)
+    out["Debit Aktual (m³/s)"] = np.round(q_aktual, 6)
+    out["Debit Teoritis Segitiga V (m³/s)"] = np.round(q_teori, 6)
+    out["Koefisien Debit Cd"] = np.round(cd, 4)
+    return out
+
+
+def calc_pp1_konduksi(df: pd.DataFrame, panjang_m: float = 0.0817, lebar_m: float = 0.0798, dx_m: float = 0.005) -> pd.DataFrame:
+    """
+    Konduksi aksial 1D spesimen pelat sesuai Database terbaru:
+    P = 0.0817 m, L = 0.0798 m, Δx = 0.005 m, A = 0.00651966 m².
+    """
+    out = df.copy()
+    A = panjang_m * lebar_m
+
+    T1 = pd.to_numeric(out["Suhu T1 (°C)"], errors="coerce")
+    T2 = pd.to_numeric(out["Suhu T2 (°C)"], errors="coerce")
+    V = pd.to_numeric(out["Tegangan Listrik (V)"], errors="coerce")
+    I = pd.to_numeric(out["Arus Listrik (A)"], errors="coerce")
+
+    Q_heater = V * I
+    delta_T = T1 - T2
+    T_rata = 0.5 * (T1 + T2)
+    q_flux = safe_div(Q_heater, A)
+    k_termal = safe_div(Q_heater * dx_m, A * delta_T)
+    R_termal = safe_div(delta_T, Q_heater)
+
+    out["Beda Suhu ΔT (°C)"] = np.round(delta_T, 2)
+    out["Suhu Rata-Rata Pelat Ts (°C)"] = np.round(T_rata, 2)
+    out["Daya Pemanas Qin (W)"] = np.round(Q_heater, 3)
+    out["Fluks Panas q'' (W/m²)"] = np.round(q_flux, 2)
+    out["Konduktivitas Termal k (W/m·°C)"] = np.round(k_termal, 4)
+    out["Resistansi Termal (°C/W)"] = np.round(R_termal, 5)
+    return out
+
+
+def calc_pp2_konveksi(
+    df: pd.DataFrame,
+    diameter_dalam_m: float = 0.0127,
+    panjang_efektif_m: float = 1.0,
+    rho_air: float = 997.0,
+    cp_air: float = 4184.0,
+) -> pd.DataFrame:
+    """
+    Penukar kalor pipa ganda sesuai Database terbaru:
+    Di = 0.0127 m, L = 1.0 m, As = π·Di·L = 0.0398982 m², ρ = 997 kg/m³, cp = 4184 J/kg·°C.
+    """
+    out = df.copy()
+    area_he_m2 = math.pi * diameter_dalam_m * panjang_efektif_m
+    gpm_to_m3s = 6.309e-5
+
+    m_dot_h = pd.to_numeric(out["Debit Fluida Panas (GPM)"], errors="coerce") * gpm_to_m3s * rho_air
+    m_dot_c = pd.to_numeric(out["Debit Fluida Dingin (GPM)"], errors="coerce") * gpm_to_m3s * rho_air
+
+    Th1 = pd.to_numeric(out["Suhu Masuk Panas Th1 (°C)"], errors="coerce")
+    Th2 = pd.to_numeric(out["Suhu Keluar Panas Th2 (°C)"], errors="coerce")
+    Tc1 = pd.to_numeric(out["Suhu Masuk Dingin Tc1 (°C)"], errors="coerce")
+    Tc2 = pd.to_numeric(out["Suhu Keluar Dingin Tc2 (°C)"], errors="coerce")
+
+    Q_hot = m_dot_h * cp_air * np.maximum(0.0, Th1 - Th2)
+    Q_cold = m_dot_c * cp_air * np.maximum(0.0, Tc2 - Tc1)
+    Q_avg = 0.5 * (Q_hot + Q_cold)
+
+    dt1 = Th1 - Tc2
+    dt2 = Th2 - Tc1
+    lmtd_list = []
+    for d1, d2 in zip(dt1, dt2):
+        if pd.isna(d1) or pd.isna(d2) or d1 <= 0 or d2 <= 0:
+            lmtd_list.append(np.nan)
+        elif abs(d1 - d2) < 1e-6:
+            lmtd_list.append(0.5 * (d1 + d2))
+        else:
+            lmtd_list.append((d1 - d2) / math.log(d1 / d2))
+
+    lmtd = np.array(lmtd_list, dtype=float)
+    U_coeff = safe_div(Q_avg, area_he_m2 * lmtd)
+
+    c_min = np.minimum(m_dot_h * cp_air, m_dot_c * cp_air)
+    q_max = c_min * np.maximum(0.0, Th1 - Tc1)
+    efektivitas = safe_div(Q_hot, q_max) * 100.0
+
+    out["Laju Massa Panas ṁh (kg/s)"] = np.round(m_dot_h, 5)
+    out["Laju Massa Dingin ṁc (kg/s)"] = np.round(m_dot_c, 5)
+    out["Kalor Dilepas Qh (W)"] = np.round(Q_hot, 2)
+    out["Kalor Diterima Qc (W)"] = np.round(Q_cold, 2)
+    out["Kalor Rata-Rata Qavg (W)"] = np.round(Q_avg, 2)
+    out["LMTD (°C)"] = np.round(lmtd, 3)
+    out["Koefisien Menyeluruh U (W/m²·°C)"] = np.round(U_coeff, 2)
+
+    if "Suhu Dinding Dalam (°C)" in out.columns:
+        Tw_in = pd.to_numeric(out["Suhu Dinding Dalam (°C)"], errors="coerce")
+        Th_avg = 0.5 * (Th1 + Th2)
+        hi = safe_div(Q_hot, area_he_m2 * (Th_avg - Tw_in))
+        out["Koefisien Konveksi Dalam hi (W/m²·°C)"] = np.round(hi, 1)
+
+    out["Efektivitas HE ε (%)"] = np.round(efektivitas, 2)
+    return out
+
+
+def calc_pp3_intensitas(df: pd.DataFrame, luas_acuan: float = 1.0, emisivitas: float = 0.95) -> pd.DataFrame:
+    out = df.copy()
+    sigma = 5.67e-8
+    irad = pd.to_numeric(out["Intensitas Radiasi (W/m²)"], errors="coerce")
+    t_ling = pd.to_numeric(out["Suhu Lingkungan (°C)"], errors="coerce")
+    t_ling_k = t_ling + 273.15
+    max_rad = irad.max()
+    rasio = safe_div(irad, max_rad)
+
+    out["Suhu Lingkungan (K)"] = np.round(t_ling_k, 2)
+    out["Daya Radiasi Qrad (W)"] = np.round(irad * luas_acuan, 2)
+    out["Emisi Termal Lingkungan (W/m²)"] = np.round(emisivitas * sigma * (t_ling_k ** 4), 2)
+    out["Rasio vs Maksimum (%)"] = np.round(rasio * 100.0, 2)
+    out["Faktor Peneduhan (%)"] = np.round((1.0 - rasio) * 100.0, 2)
+    return out
+
+
+def calc_pp3_bendahitam(df: pd.DataFrame, luas_pelat: float = 0.04, emisivitas: float = 0.95) -> pd.DataFrame:
+    out = df.copy()
+    sigma = 5.67e-8
+    Tb = pd.to_numeric(out["Suhu Benda (°C)"], errors="coerce")
+    Ts = pd.to_numeric(out["Suhu Lingkungan (°C)"], errors="coerce")
+    I_rad = pd.to_numeric(out["Intensitas Radiasi (W/m²)"], errors="coerce")
+
+    Tb_K = Tb + 273.15
+    Ts_K = Ts + 273.15
+    q_serap = emisivitas * I_rad * luas_pelat
+    q_emisi_net = emisivitas * sigma * luas_pelat * ((Tb_K ** 4) - (Ts_K ** 4))
+    q_net = q_serap - q_emisi_net
+
+    out["Kenaikan Suhu ΔT (°C)"] = np.round(Tb - Ts, 2)
+    out["Radiasi Diserap Qserap (W)"] = np.round(q_serap, 3)
+    out["Emisi Neto Qemisi (W)"] = np.round(q_emisi_net, 4)
+    out["Kalor Neto Tersimpan Qnet (W)"] = np.round(q_net, 3)
+    return out
+
+
+def calc_pp3_solarpv(df: pd.DataFrame, luas_pv_m2: float = 0.35, t_stc: float = 25.0, gamma_p: float = -0.004) -> pd.DataFrame:
+    out = df.copy()
+    irad = pd.to_numeric(out["Iradiasi Surya (W/m²)"], errors="coerce")
+    V = pd.to_numeric(out["Tegangan Output (V)"], errors="coerce")
+    I = pd.to_numeric(out["Arus Output (A)"], errors="coerce")
+    T_panel = pd.to_numeric(out["Suhu Panel (°C)"], errors="coerce")
+    T_amb = pd.to_numeric(out["Suhu Lingkungan (°C)"], errors="coerce")
+
+    P_dc = V * I
+    P_surya = irad * luas_pv_m2
+    P_loss = P_surya - P_dc
+    eff_pv = safe_div(P_dc, P_surya) * 100.0
+    faktor_suhu = 1.0 + gamma_p * (T_panel - t_stc)
+
+    out["Kenaikan Suhu Panel ΔT (°C)"] = np.round(T_panel - T_amb, 2)
+    out["Daya Surya Datang Pin (W)"] = np.round(P_surya, 2)
+    out["Daya Listrik Output Pout (W)"] = np.round(P_dc, 3)
+    out["Rugi Energi Termal Ploss (W)"] = np.round(P_loss, 2)
+    out["Efisiensi Panel PV (%)"] = np.round(eff_pv, 2)
+    out["Faktor Koreksi Suhu Sel"] = np.round(faktor_suhu, 4)
+    return out
+
+
+# ==============================================================================
+# 4. PEMETAAN MODUL & PEMISAHAN SUB-MODUL TERBARU
+# ==============================================================================
+MODULE_CONFIG = {
+    "0. Monitoring & Konversi Satuan": {
+        "submodules": {
+            "Data Pengukuran Utama": {
+                "default_sheet": "Data Pengukuran",
+                "desc": "Pemantauan multi-variabel dasar (Suhu, Tekanan, Arus, Tegangan, dan Daya Listrik) beserta konversi satuan otomatis.",
+                "text_cols": ["Waktu Aktual"],
+                "required_cols": ["Suhu (°C)", "Tekanan (Pa)", "Arus Listrik (A)", "Tegangan Listrik (V)"],
+            },
+            "Konversi Multi-Satuan": {
+                "default_sheet": "Konversi Satuan",
+                "desc": "Tabel lengkap hasil konversi lintas satuan SI dan teknik (°C/°F/K, Pa/kPa/bar, A/mA, V/mV, W/kW).",
+                "text_cols": ["Waktu Aktual"],
+                "required_cols": ["Suhu (°C)", "Suhu (°F)", "Suhu (K)", "Tekanan (Pa)", "Tekanan (kPa)", "Tekanan (bar)"],
+            },
+        }
+    },
     "MF1 · Pengukuran Laju Aliran (Venturi & Orifice)": {
-        "Kalibrasi Venturimeter dan Orifice": "MF1 Venturi",
+        "submodules": {
+            "Pengukuran Laju Aliran dengan Venturi": {
+                "default_sheet": "1. Pengukuran Laju Aliran dengan Venturi",
+                "desc": "Kalibrasi debit aktual Venturimeter (D1 = 32 mm, D2 = 23 mm, Cd = 0,98) terhadap debit referensi Orifice.",
+                "text_cols": [],
+                "required_cols": ["Kecepatan Pompa (rpm)", "Debit Orifice (m³/s)", "Beda Tinggi Venturi (m)"],
+            }
+        }
     },
-    "MF2 · Kerugian Gesekan Pipa": {
-        "Rugi Head Gesekan Material Pipa": "MF2 Rugi Pipa Material",
-        "Rugi Head Lokal Bukaan Katup": "MF2 Rugi Pipa Katup",
+    "MF2 · Pengujian Rugi-Rugi Aliran pada Pipa": {
+        "submodules": {
+            "Rugi Mayor — Variasi Material Pipa": {
+                "default_sheet": "2. Pengujian Rugi-Rugi Aliran pada Pipa - Material",
+                "desc": "Analisis head loss mayor (hf), faktor gesekan Darcy (f), dan rezim bilangan Reynolds pada pipa PVC, Akrilik, Tembaga, dan Galvanis.",
+                "text_cols": ["Jenis Pipa"],
+                "required_cols": ["Jenis Pipa", "Panjang Pipa (m)", "Diameter Dalam (m)", "Debit Aliran (m³/s)", "Tekanan Masuk P1 (bar)", "Tekanan Keluar P2 (bar)"],
+            },
+            "Rugi Minor — Variasi Bukaan Katup": {
+                "default_sheet": "2. Pengujian Rugi-Rugi Aliran pada Pipa - Katup",
+                "desc": "Analisis head loss minor (hm) dan koefisien kerugian lokal katup (K) pada bukaan 15° hingga 75°.",
+                "text_cols": ["Jenis Pipa"],
+                "required_cols": ["Jenis Pipa", "Bukaan Katup (°)", "Debit Aliran (m³/s)", "Tekanan Masuk P1 (bar)", "Tekanan Keluar P2 (bar)"],
+            },
+        }
     },
-    "MF3 · Karakteristik Fan & Profil Aliran": {
-        "Karakteristik Fan (Venturi)": "MF3 Fan Venturi",
-        "Profil Kecepatan Aliran (Tabung Pitot)": "MF3 Fan Pitot",
+    "MF3 · Karakteristik Fan Sentrifugal": {
+        "submodules": {
+            "Pengukuran Menggunakan Venturi": {
+                "default_sheet": "3. Fan - Venturi",
+                "desc": "Pengukuran debit udara, daya fluida, dan efisiensi fan sentrifugal menggunakan tabung Venturi (d1 = 145 mm, d2 = 94,9 mm).",
+                "text_cols": [],
+                "required_cols": ["Suhu Udara (°C)", "Beda Tekanan Statis ΔP (kPa)", "Beda Tekanan Venturi ΔP (kPa)", "Putaran Fan (rpm)", "Tegangan Listrik (V)", "Arus Listrik (A)"],
+            },
+            "Pengukuran Menggunakan Pitot": {
+                "default_sheet": "3. Fan - Pitot",
+                "desc": "Pemetaan profil kecepatan lokal melintang saluran (Y = 0–5 cm) dan debit aliran udara menggunakan tabung Pitot (d = 95 mm).",
+                "text_cols": ["Kondisi Katup"],
+                "required_cols": ["Suhu Udara (°C)", "Beda Tekanan Pitot ΔP (kPa)", "Putaran Fan (rpm)", "Posisi Pitot Y (cm)", "Kondisi Katup"],
+            },
+        }
     },
-    "MF4 · Aliran Saluran Terbuka": {
-        "Kalibrasi Bendung Persegi & Segitiga V": "MF4 Saluran Terbuka",
+    "MF4 · Pengukuran Aliran Tunak di Saluran Terbuka": {
+        "submodules": {
+            "Bendung Persegi (Rectangular Weir)": {
+                "default_sheet": "4. Pengukuran Aliran Tunak di Saluran Terbuka",
+                "weir_filter": "persegi",
+                "desc": "Pengukuran debit aliran tunak dan koefisien debit (Cd) khusus pelimpah ambang tajam Bendung Persegi (B = 0,05 m).",
+                "text_cols": ["Jenis Bendung"],
+                "required_cols": ["Jenis Bendung", "Tinggi Muka Air H (m)", "Volume Tangki (L)", "Waktu Pengisian (s)"],
+            },
+            "Bendung Segitiga V (V-Notch Weir)": {
+                "default_sheet": "4. Pengukuran Aliran Tunak di Saluran Terbuka",
+                "weir_filter": "segitiga",
+                "desc": "Pengukuran debit aliran tunak dan koefisien debit (Cd) khusus pelimpah takik segitiga Bendung Segitiga V (α = 30°, sudut puncak 60°).",
+                "text_cols": ["Jenis Bendung"],
+                "required_cols": ["Jenis Bendung", "Tinggi Muka Air H (m)", "Volume Tangki (L)", "Waktu Pengisian (s)"],
+            },
+        }
     },
     "PP1 · Perpindahan Panas Konduksi": {
-        "Konduksi Termal Batang Logam": "PP1 Konduksi",
+        "submodules": {
+            "Konduksi Aksial Satu Dimensi": {
+                "default_sheet": "1. Perpindahan Panas Konduksi",
+                "desc": "Pengujian fluks kalor, konduktivitas termal tampak (k), dan resistansi termal konduksi pada spesimen pelat (0,0817 m × 0,0798 m).",
+                "text_cols": [],
+                "required_cols": ["Waktu (menit)", "Suhu T1 (°C)", "Suhu T2 (°C)", "Tegangan Listrik (V)", "Arus Listrik (A)"],
+            }
+        }
     },
     "PP2 · Perpindahan Panas Konveksi": {
-        "Heat Exchanger Pipa Konsentris": "PP2 Konveksi HE",
+        "submodules": {
+            "Penukar Kalor Pipa Ganda (Double-Pipe HE)": {
+                "default_sheet": "2. Perpindahan Panas Konveksi",
+                "desc": "Neraca energi fluida panas-dingin, beda suhu rata-rata logaritmik (LMTD), koefisien U, dan koefisien konveksi dalam (hi).",
+                "text_cols": ["Fluida Panas"],
+                "required_cols": ["Suhu Masuk Panas Th1 (°C)", "Suhu Keluar Panas Th2 (°C)", "Debit Fluida Panas (GPM)", "Suhu Masuk Dingin Tc1 (°C)", "Suhu Keluar Dingin Tc2 (°C)", "Debit Fluida Dingin (GPM)"],
+            }
+        }
     },
     "PP3 · Perpindahan Panas Radiasi & Surya": {
-        "Pemetaan Intensitas Radiasi Lokasi": "PP3 Radiasi Intensitas",
-        "Penyerapan Radiasi Benda Hitam": "PP3 Radiasi Benda Hitam",
-        "Karakteristik Daya Panel Surya (PV)": "PP3 Radiasi Solar PV",
-    },
-    "UMUM · Akuisisi Data Sensor": {
-        "Monitoring Sensor Multi-Parameter": "Data Pengukuran",
+        "submodules": {
+            "Distribusi Intensitas Radiasi Lokasi": {
+                "default_sheet": "3. Perpindahan Panas Radiasi - Intensitas",
+                "desc": "Pemetaan intensitas radiasi matahari dan faktor peneduhan pada 6 titik lokasi pengamatan.",
+                "text_cols": ["Titik Lokasi", "Waktu Pengamatan"],
+                "required_cols": ["Titik Lokasi", "Waktu Pengamatan", "Intensitas Radiasi (W/m²)", "Suhu Lingkungan (°C)"],
+            },
+            "Penyerapan dan Emisi Benda Hitam": {
+                "default_sheet": "3. Perpindahan Panas Radiasi - Benda Hitam",
+                "desc": "Perbandingan respons termal, serapan radiasi, dan emisi neto Stefan-Boltzmann pada 5 material pelat hitam.",
+                "text_cols": ["Nama Benda", "Waktu Pengamatan"],
+                "required_cols": ["Nama Benda", "Waktu Pengamatan", "Intensitas Radiasi (W/m²)", "Suhu Benda (°C)", "Suhu Lingkungan (°C)"],
+            },
+            "Karakteristik Modul Solar PV": {
+                "default_sheet": "3. Perpindahan Panas Radiasi - Solar PV",
+                "desc": "Evaluasi daya keluaran DC, efisiensi konversi surya, dan faktor koreksi suhu sel modul fotovoltaik (A = 0,35 m²).",
+                "text_cols": ["Waktu Pengamatan"],
+                "required_cols": ["Waktu Pengamatan", "Suhu Lingkungan (°C)", "Suhu Panel (°C)", "Iradiasi Surya (W/m²)", "Tegangan Output (V)", "Arus Output (A)"],
+            },
+        }
     },
 }
 
+
 # ==============================================================================
-# FUNGSI BANTU: PENERAPAN SEQUENCE, SELECTION & REPETITION
+# 5. KONFIGURASI MODE SIMULASI SENSOR (EDUKASI INSTRUMENTASI)
 # ==============================================================================
-def parse_flexible_number(val) -> float:
-    """Mengonversi teks angka format Excel Indonesia (koma) maupun US (titik)."""
-    # [SELECTION - IF 1 Kasus]: Cek nilai kosong
-    if val is None or (isinstance(val, float) and math.isnan(val)):
-        return 0.0
+SIM_CONFIG = {
+    "Suhu": {
+        "tag": "TEMPERATUR",
+        "source_unit": "°C",
+        "units": ["°C", "°F", "K"],
+        "base": 25.0,
+        "variation": 2.0,
+        "min": -50.0,
+        "max": 150.0,
+        "description": "Pembacaan perubahan suhu lingkungan atau proses termal.",
+    },
+    "Tekanan": {
+        "tag": "TEKANAN",
+        "source_unit": "Pa",
+        "units": ["Pa", "kPa", "bar"],
+        "base": 101325.0,
+        "variation": 500.0,
+        "min": 0.0,
+        "max": 2_000_000.0,
+        "description": "Pembacaan tekanan statis pada fluida cair maupun gas.",
+    },
+    "Arus Listrik": {
+        "tag": "ARUS DC/AC",
+        "source_unit": "A",
+        "units": ["A", "mA"],
+        "base": 2.0,
+        "variation": 0.5,
+        "min": 0.0,
+        "max": 100.0,
+        "description": "Pengukuran kuat arus listrik pada rangkaian beban.",
+    },
+    "Tegangan Listrik": {
+        "tag": "TEGANGAN",
+        "source_unit": "V",
+        "units": ["V", "mV"],
+        "base": 12.0,
+        "variation": 1.0,
+        "min": 0.0,
+        "max": 1000.0,
+        "description": "Pengukuran beda potensial listrik pada titik uji.",
+    },
+    "Daya Listrik": {
+        "tag": "DAYA AKTIF",
+        "source_unit": "W",
+        "units": ["W", "kW"],
+        "base": 24.0,
+        "variation": 4.0,
+        "min": 0.0,
+        "max": 100_000.0,
+        "description": "Pemantauan konsumsi maupun keluaran daya listrik.",
+    },
+}
 
-    # [SELECTION - IF 1 Kasus]: Jika sudah bertipe angka, langsung kembalikan
-    if isinstance(val, (int, float)):
-        return float(val)
-
-    # [SEQUENCE]: Bersihkan spasi dan karakter non-angka secara berurutan
-    teks = str(val).replace("\xa0", "").strip()
-    if teks == "" or teks in {"-", "None", "nan", "NaN", "NULL", "null"}:
-        return 0.0
-
-    if re.match(r"^[+-]?\d+([.,]\d+)?[eE][+-]?\d+$", teks):
-        try:
-            return float(teks.replace(",", "."))
-        except ValueError:
-            return 0.0
-
-    teks_bersih = re.sub(r"[^\d.,+-]", "", teks)
-    if teks_bersih in {"", "+", "-", ".", ","}:
-        return 0.0
-
-    ada_koma = "," in teks_bersih
-    ada_titik = "." in teks_bersih
-
-    # [SELECTION - IF / ELIF / ELSE Bersusun]: Penentuan pemisah desimal vs ribuan
-    if ada_koma and ada_titik:
-        if teks_bersih.rfind(",") > teks_bersih.rfind("."):
-            teks_bersih = teks_bersih.replace(".", "").replace(",", ".")
-        else:
-            teks_bersih = teks_bersih.replace(",", "")
-    elif ada_koma:
-        if teks_bersih.count(",") > 1:
-            teks_bersih = teks_bersih.replace(",", "")
-        else:
-            teks_bersih = teks_bersih.replace(",", ".")
-    elif ada_titik:
-        if teks_bersih.count(".") > 1:
-            teks_bersih = teks_bersih.replace(".", "")
-
-    try:
-        return float(teks_bersih)
-    except ValueError:
-        return 0.0
-
-
-def format_for_editor(df: pd.DataFrame) -> pd.DataFrame:
-    """Mengubah kolom angka menjadi teks agar paste desimal koma dari Excel tidak terpotong."""
-    editor_df = df.copy()
-    # [REPETITION - FOR]: Iterasi setiap kolom pada tabel
-    for col in editor_df.columns:
-        # [SELECTION - IF / ELSE 2 Kasus]: Bedakan kolom numerik dan kolom teks
-        if pd.api.types.is_numeric_dtype(editor_df[col]):
-            hasil_teks = []
-            for i in range(len(editor_df)):
-                nilai = editor_df[col].iloc[i]
-                if pd.isna(nilai):
-                    hasil_teks.append("")
-                elif float(nilai).is_integer():
-                    hasil_teks.append(str(int(nilai)))
-                else:
-                    hasil_teks.append(f"{float(nilai):.10f}".rstrip("0").rstrip("."))
-            editor_df[col] = hasil_teks
-        else:
-            editor_df[col] = editor_df[col].fillna("").astype(str)
-    return editor_df
-
-
-def clean_numeric_columns(df: pd.DataFrame, numeric_cols: list[str]) -> pd.DataFrame:
-    """Membersihkan baris kosong dan mengonversi sel angka memakai WHILE, FOR & REPEAT-UNTIL."""
-    df_clean = df.copy().reset_index(drop=True)
-    data_cols = [c for c in df_clean.columns if c != "No"]
-
-    # [REPETITION - WHILE .. DO]: Pengecekan kondisi di awal untuk memfilter baris tidak kosong
-    indeks = 0
-    jumlah_awal = len(df_clean)
-    indeks_valid = []
-    while indeks < jumlah_awal:
-        baris_terisi = False
-        # [REPETITION - FOR]: Periksa tiap kolom pada baris ke-indeks
-        for col in data_cols:
-            isi_sel = str(df_clean.loc[indeks, col]).strip()
-            # [SELECTION - IF 1 Kasus]
-            if isi_sel != "" and isi_sel.lower() != "nan":
-                baris_terisi = True
-        if baris_terisi:
-            indeks_valid.append(indeks)
-        indeks = indeks + 1  # Pencacah (counter) perulangan while
-
-    df_clean = df_clean.loc[indeks_valid].reset_index(drop=True)
-
-    # [REPETITION - FOR]: Konversi setiap kolom numerik baris per baris
-    for col in numeric_cols:
-        if col in df_clean.columns:
-            kolom_angka = []
-            for i in range(len(df_clean)):
-                kolom_angka.append(parse_flexible_number(df_clean.loc[i, col]))
-            df_clean[col] = kolom_angka
-
-    # [REPETITION - REPEAT .. UNTIL]: Penomoran otomatis kolom 'No' (dijalankan minimal 1x)
-    if "No" in df_clean.columns and len(df_clean) > 0:
-        cacah = 0
-        nomor_baru = []
-        while True:  # REPEAT
-            cacah = cacah + 1
-            nomor_baru.append(cacah)
-            if cacah >= len(df_clean):  # UNTIL (cacah >= jumlah baris)
-                break
-        df_clean["No"] = nomor_baru
-
-    return df_clean
+SENSOR_OPTIONS = {
+    "Suhu": {
+        "DS18B20": (0.25, 0.0625, "Sensor suhu digital 1-Wire"),
+        "LM35": (0.40, 0.10, "Sensor suhu analog linier"),
+        "DHT22 / AM2302": (0.50, 0.10, "Sensor suhu dan kelembapan relatif"),
+        "Termokopel Tipe K + MAX6675": (0.75, 0.25, "Sensor termokopel rentang suhu tinggi"),
+        "PT100 + MAX31865": (0.20, 0.10, "Sensor RTD platina presisi"),
+    },
+    "Tekanan": {
+        "BMP280": (80.0, 1.0, "Sensor tekanan barometrik digital"),
+        "BME280": (100.0, 1.0, "Sensor tekanan, suhu, dan kelembapan"),
+        "MPX5700": (1500.0, 100.0, "Transduser tekanan diferensial analog"),
+        "Transduser Tekanan 0–1 bar (4–20 mA)": (1200.0, 100.0, "Transduser tekanan industri rentang rendah"),
+        "Transduser Tekanan 0–10 bar": (2500.0, 500.0, "Transduser tekanan pipa rentang menengah"),
+    },
+    "Arus Listrik": {
+        "ACS712": (0.035, 0.01, "Sensor arus berbasis efek Hall"),
+        "INA219": (0.008, 0.001, "Monitor arus dan daya DC shunt"),
+        "INA226": (0.004, 0.001, "Monitor arus dan tegangan DC resolusi tinggi"),
+        "SCT-013": (0.05, 0.01, "Transformator arus AC non-invasif"),
+        "ACS758": (0.045, 0.01, "Sensor arus efek Hall kapasitas tinggi"),
+    },
+    "Tegangan Listrik": {
+        "Pembagi Tegangan (Voltage Divider)": (0.15, 0.01, "Rangkaian pembagi tegangan DC"),
+        "INA219": (0.025, 0.01, "Sensor tegangan bus DC"),
+        "INA226": (0.015, 0.001, "Sensor tegangan bus DC presisi"),
+        "ZMPT101B": (0.50, 0.10, "Modul transformator tegangan AC"),
+        "PZEM-004T": (0.35, 0.10, "Modul ukur tegangan dan daya AC"),
+    },
+    "Daya Listrik": {
+        "PZEM-004T": (2.0, 1.0, "Meter daya aktif AC satu fasa"),
+        "INA219": (0.5, 0.1, "Kalkulasi daya DC dari tegangan dan arus"),
+        "INA226": (0.3, 0.1, "Kalkulasi daya DC presisi tinggi"),
+        "PZEM-016": (2.5, 1.0, "Meter energi dan daya AC RS485"),
+        "Modul ADE7753": (1.5, 0.1, "IC pengukuran daya aktif dan reaktif"),
+    },
+}
 
 
-@st.cache_data(ttl=60)
-def load_gsheet_tab(sheet_id: str, tab_name: str, numeric_cols: list[str]) -> pd.DataFrame:
-    url = (
-        f"https://docs.google.com/spreadsheets/d/{sheet_id}"
-        f"/gviz/tq?tqx=out:csv&sheet={quote(tab_name)}"
-    )
-    df = pd.read_csv(url, dtype=str)
-    return clean_numeric_columns(df, numeric_cols=numeric_cols)
+def convert_sim_unit(value: float, variable: str, target: str) -> float:
+    source = SIM_CONFIG[variable]["source_unit"]
+    if source == target:
+        return value
+    rules = {
+        ("Suhu", "°C", "°F"): lambda x: x * 9.0 / 5.0 + 32.0,
+        ("Suhu", "°C", "K"): lambda x: x + 273.15,
+        ("Tekanan", "Pa", "kPa"): lambda x: x / 1000.0,
+        ("Tekanan", "Pa", "bar"): lambda x: x / 100000.0,
+        ("Arus Listrik", "A", "mA"): lambda x: x * 1000.0,
+        ("Tegangan Listrik", "V", "mV"): lambda x: x * 1000.0,
+        ("Daya Listrik", "W", "kW"): lambda x: x / 1000.0,
+    }
+    fn = rules.get((variable, source, target))
+    if fn is None:
+        raise ValueError("Aturan konversi satuan tidak ditemukan.")
+    return fn(value)
 
 
-def render_chart(fig: go.Figure, title: str, show_legend: bool = True, height: int = 360):
-    """Menampilkan judul grafik terpisah dari kanvas Plotly agar tidak bertabrakan."""
-    st.markdown(f'<div class="chart-title">{title}</div>', unsafe_allow_html=True)
-    fig.update_layout(
-        title=None,
-        height=height,
-        template="plotly_white",
-        showlegend=show_legend,
-        margin=dict(t=42 if show_legend else 20, b=40, l=50, r=18),
-        legend=dict(
-            orientation="h",
-            yanchor="bottom",
-            y=1.03,
-            xanchor="center",
-            x=0.5,
-            bgcolor="rgba(0,0,0,0)",
-        ),
-        hovermode="x unified",
-    )
-    st.plotly_chart(fig, use_container_width=True)
+def simulate_sensor_value(variable: str, sample_no: int, sensor_name: str) -> float:
+    cfg = SIM_CONFIG[variable]
+    noise_limit, resolution, _ = SENSOR_OPTIONS[variable][sensor_name]
+    trend = (sample_no - 1) * cfg["variation"] * 0.08
+    noise = np.random.uniform(-noise_limit, noise_limit)
+    value = max(cfg["min"], min(cfg["max"], cfg["base"] + trend + noise))
+    return round(round(value / resolution) * resolution, 6)
 
 
 # ==============================================================================
-# TAHAP 3 [SEQUENCE & SELECTION]: BACA INPUT SIDEBAR & KONSTANTA PERANGKAT
+# 6. HEADER UTAMA & STATE SESI
 # ==============================================================================
-with st.sidebar:
-    st.subheader("Modul Pengujian")
-    selected_module = st.selectbox("Pilih Modul", list(MODULES.keys()))
-    sub_modules = MODULES[selected_module]
-    selected_sub = st.selectbox("Pilih Sub-Modul", list(sub_modules.keys()))
-    active_tab = sub_modules[selected_sub]
+if "gsheet_cache" not in st.session_state:
+    st.session_state["gsheet_cache"] = {}
+if "gsheet_params_cache" not in st.session_state:
+    st.session_state["gsheet_params_cache"] = {}
+if "gsheet_url_input" not in st.session_state:
+    st.session_state["gsheet_url_input"] = DEFAULT_GSHEET_URL
 
-    st.divider()
+st.markdown(
+    """
+    <div class="lab-header">
+        <div class="lab-title">Smart Measurement System</div>
+        <div class="lab-subtitle">Sistem Akuisisi Data, Konversi Satuan, dan Analisis Pengujian Laboratorium Teknik</div>
+        <div class="lab-authors">Disusun oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
 
-    st.subheader("Konstanta Perangkat")
-    params = {}
-
-    # [SELECTION - MATCH / CASE]: Pemilihan parameter input sesuai modul aktif
-    match active_tab:
-        case "MF1 Venturi":
-            params["d1_mm"] = st.number_input("Diameter Pipa Masuk D1 (mm)", value=26.00, min_value=1.0, step=0.5, format="%.2f")
-            params["d2_mm"] = st.number_input("Diameter Leher Venturi D2 (mm)", value=15.00, min_value=1.0, step=0.5, format="%.2f")
-            params["g"] = st.number_input("Percepatan Gravitasi g (m/s²)", value=9.81, min_value=1.0, step=0.01, format="%.2f")
-        case "MF2 Rugi Pipa Material" | "MF2 Rugi Pipa Katup":
-            params["rho"] = st.number_input("Massa Jenis Air ρ (kg/m³)", value=997.0, min_value=100.0, step=1.0, format="%.1f")
-            params["g"] = st.number_input("Percepatan Gravitasi g (m/s²)", value=9.81, min_value=1.0, step=0.01, format="%.2f")
-        case "MF3 Fan Venturi" | "MF3 Fan Pitot":
-            params["rho_air"] = st.number_input("Massa Jenis Udara ρ (kg/m³)", value=1.18, min_value=0.5, step=0.01, format="%.2f")
-            params["d_duct_mm"] = st.number_input("Diameter Saluran Udara (mm)", value=100.0, min_value=10.0, step=5.0, format="%.1f")
-        case "MF4 Saluran Terbuka":
-            params["g"] = st.number_input("Percepatan Gravitasi g (m/s²)", value=9.81, min_value=1.0, step=0.01, format="%.2f")
-        case "PP1 Konduksi":
-            params["dx_mm"] = st.number_input("Jarak Termokopel Δx (mm)", value=30.0, min_value=1.0, step=1.0, format="%.1f")
-            params["d_rod_mm"] = st.number_input("Diameter Batang Uji (mm)", value=25.0, min_value=1.0, step=1.0, format="%.1f")
-        case "PP2 Konveksi HE":
-            params["cp_water"] = st.number_input("Kalor Jenis Air Cp (J/kg·K)", value=4180.0, min_value=1000.0, step=10.0, format="%.1f")
-        case "PP3 Radiasi Solar PV":
-            params["area_pv"] = st.number_input("Luas Panel Surya (m²)", value=0.35, min_value=0.01, step=0.05, format="%.2f")
-        case _:
-            st.caption("Tidak ada konstanta tambahan untuk modul ini.")
-
-# ==============================================================================
-# TAHAP 4 [SEQUENCE & SELECTION]: BACA SUMBER DATA PENGUKURAN
-# ==============================================================================
-st.header("1. Sumber Data Pengukuran")
-
-source_mode = st.radio(
-    "Pilih Sumber Data",
-    [
-        "Data Standar Praktikum",
-        "Google Spreadsheet (Online)",
-        "Unggah File CSV / Excel",
-        "Edit Tabel Langsung",
-    ],
+app_mode = st.radio(
+    "Mode Kerja",
+    ["Analisis Praktikum & Database", "Simulasi Sensor Real-Time"],
     horizontal=True,
     label_visibility="collapsed",
 )
 
-base_df = DEFAULT_DATASETS[active_tab].copy()
-numeric_columns = [c for c in base_df.columns if pd.api.types.is_numeric_dtype(base_df[c])]
 
-# [SELECTION - IF / ELIF / ELSE Bersusun]: Menentukan metode pemuatan data
-if source_mode == "Data Standar Praktikum":
-    df = base_df
-    st.caption(f"Menampilkan dataset standar untuk lembar kerja **{active_tab}** ({len(df)} baris).")
+# ==============================================================================
+# 7. MODE A: ANALISIS PRAKTIKUM & DATABASE GOOGLE SPREADSHEET
+# ==============================================================================
+if app_mode == "Analisis Praktikum & Database":
+    with st.sidebar:
+        st.subheader("Navigasi Modul & Sub-Modul")
+        selected_module = st.selectbox("Pilih Modul Utama", list(MODULE_CONFIG.keys()))
+        submodules_dict = MODULE_CONFIG[selected_module]["submodules"]
+        submodule_names = list(submodules_dict.keys())
 
-elif source_mode == "Google Spreadsheet (Online)":
-    if SPREADSHEET_ID == "MASUKKAN_ID_GOOGLE_SPREADSHEET_ANDA":
-        st.warning("ID Google Spreadsheet belum diatur. Menampilkan data standar sebagai cadangan.")
-        df = base_df
-    else:
-        try:
-            df = load_gsheet_tab(SPREADSHEET_ID, active_tab, numeric_columns)
-            st.caption(f"Berhasil memuat **{len(df)} baris** secara langsung dari tab **{active_tab}**.")
-        except Exception as exc:
-            st.error(f"Gagal membaca Google Spreadsheet ({exc}). Menggunakan dataset standar.")
-            df = base_df
-
-elif source_mode == "Unggah File CSV / Excel":
-    uploaded = st.file_uploader("Unggah file pengukuran (.csv atau .xlsx)", type=["csv", "xlsx"])
-    if uploaded is not None:
-        # [SELECTION - IF / ELSE 2 Kasus]: Cek ekstensi file
-        if uploaded.name.endswith(".csv"):
-            raw_up = pd.read_csv(uploaded, dtype=str)
+        if len(submodule_names) > 1:
+            selected_submodule = st.radio(
+                "Pilih Sub-Modul Pengukuran",
+                submodule_names,
+                key=f"sidebar_sub_{selected_module}",
+            )
         else:
-            raw_up = pd.read_excel(uploaded, dtype=str)
-        df = clean_numeric_columns(raw_up, numeric_cols=numeric_columns)
-        st.caption(f"Menampilkan data dari file **{uploaded.name}** ({len(df)} baris).")
-    else:
-        df = base_df
-        st.caption(f"Belum ada file diunggah — menampilkan dataset standar **{active_tab}** ({len(df)} baris).")
+            selected_submodule = submodule_names[0]
+            st.info(f"Sub-Modul Aktif:\n**{selected_submodule}**")
 
-else:
-    seed_key = f"editor_seed_{active_tab}"
-    ver_key = f"editor_ver_{active_tab}"
+        sub_cfg = submodules_dict[selected_submodule]
 
-    if seed_key not in st.session_state:
-        st.session_state[seed_key] = format_for_editor(base_df)
-    if ver_key not in st.session_state:
-        st.session_state[ver_key] = 0
+        st.markdown("---")
+        st.subheader("Tautan Spreadsheet")
+        direct_url = build_direct_gsheet_url(st.session_state["gsheet_url_input"])
+        st.link_button("Buka Google Spreadsheet", direct_url, use_container_width=True)
+        st.caption(f"Tab rujukan: **{sub_cfg['default_sheet']}**")
 
-    btn_col1, btn_col2, info_col = st.columns([1.3, 1.3, 4.4])
-    with btn_col1:
-        if st.button("Kosongkan Tabel", use_container_width=True):
-            empty_row = {col: ("1" if col == "No" else "") for col in base_df.columns}
-            st.session_state[seed_key] = pd.DataFrame([empty_row])
-            st.session_state[ver_key] += 1
-            st.rerun()
-    with btn_col2:
-        if st.button("Reset Data Standar", use_container_width=True):
-            st.session_state[seed_key] = format_for_editor(base_df)
-            st.session_state[ver_key] += 1
-            st.rerun()
-    with info_col:
-        st.caption("Tip: Klik sel pertama di tabel lalu tekan **Ctrl+V** untuk menempelkan data dari Excel (desimal koma `,` dan titik `.` otomatis terbaca).")
+        st.markdown("---")
+        st.subheader("Konstanta Perangkat")
 
-    edited_raw = st.data_editor(
-        st.session_state[seed_key],
-        key=f"data_editor_{active_tab}_{st.session_state[ver_key]}",
-        num_rows="dynamic",
-        use_container_width=True,
-        hide_index=True,
+        # Konstanta diselaraskan dengan nilai default dari Database terbaru
+        if "MF1" in selected_module:
+            d1_mm = st.number_input("Diameter Pipa Inlet D1 (mm)", min_value=5.0, max_value=200.0, value=32.0, step=0.5)
+            d2_mm = st.number_input("Diameter Leher Venturi D2 (mm)", min_value=2.0, max_value=150.0, value=23.0, step=0.5)
+            cd_venturi = st.number_input("Koefisien Debit Venturi Cd", min_value=0.50, max_value=1.20, value=0.98, step=0.01)
+            rho_air_mf1 = st.number_input("Massa Jenis Air ρ (kg/m³)", min_value=900.0, max_value=1100.0, value=997.0, step=1.0)
+
+        elif "MF2" in selected_module:
+            rho_air_mf2 = st.number_input("Massa Jenis Air ρ (kg/m³)", min_value=900.0, max_value=1100.0, value=997.0, step=1.0)
+            if "Variasi Material" in selected_submodule:
+                nu_air_mf2 = st.number_input("Viskositas Kinematik ν (×10⁻⁷ m²/s)", min_value=1.0, max_value=30.0, value=8.90, step=0.1) * 1e-7
+            else:
+                d_katup_mm = st.number_input("Diameter Dalam Pipa Katup D (mm)", min_value=5.0, max_value=200.0, value=25.4, step=0.5)
+
+        elif "MF3" in selected_module:
+            p_atm_fan = st.number_input("Tekanan Udara Ruang P_atm (kPa)", min_value=80.0, max_value=110.0, value=98.8, step=0.1)
+            if "Venturi" in selected_submodule:
+                d1_fan_mm = st.number_input("Diameter Pipa Inlet d1 (mm)", min_value=20.0, max_value=500.0, value=145.0, step=1.0)
+                d2_fan_mm = st.number_input("Diameter Leher Venturi d2 (mm)", min_value=10.0, max_value=300.0, value=94.9, step=0.5)
+                koef_ekspansi_fan = st.number_input("Koefisien Debit & Ekspansi (α·ε)", min_value=0.50, max_value=1.50, value=1.05, step=0.01)
+                cosphi_fan = st.number_input("Faktor Daya Motor (cos φ)", min_value=0.1, max_value=1.0, value=1.00, step=0.05)
+            else:
+                d_saluran_pitot_mm = st.number_input("Diameter Saluran Uji d (mm)", min_value=20.0, max_value=500.0, value=95.0, step=1.0)
+                mu_udara_pitot = st.number_input("Viskositas Dinamik Udara μ (×10⁻⁵ Pa·s)", min_value=1.0, max_value=5.0, value=1.85, step=0.05) * 1e-5
+
+        elif "MF4" in selected_module:
+            g_mf4 = st.number_input("Percepatan Gravitasi g (m/s²)", min_value=9.0, max_value=10.5, value=9.81, step=0.01)
+            if "Persegi" in selected_submodule:
+                lebar_bendung_b = st.number_input("Lebar Bendung Persegi B (m)", min_value=0.01, max_value=2.0, value=0.05, step=0.005, format="%.3f")
+            else:
+                setengah_sudut_alfa = st.number_input("Setengah Sudut Takik α (°)", min_value=5.0, max_value=60.0, value=30.0, step=1.0)
+
+        elif "PP1" in selected_module:
+            panjang_spesimen_m = st.number_input("Panjang Spesimen P (m)", min_value=0.01, max_value=1.0, value=0.0817, step=0.001, format="%.4f")
+            lebar_spesimen_m = st.number_input("Lebar Spesimen L (m)", min_value=0.01, max_value=1.0, value=0.0798, step=0.001, format="%.4f")
+            dx_spesimen_m = st.number_input("Ketebalan Spesimen Δx (m)", min_value=0.001, max_value=0.5, value=0.0050, step=0.0005, format="%.4f")
+
+        elif "PP2" in selected_module:
+            di_he_m = st.number_input("Diameter Pipa Dalam Di (m)", min_value=0.005, max_value=0.2, value=0.0127, step=0.0005, format="%.4f")
+            panjang_he_m = st.number_input("Panjang Efektif Penukar Kalor L (m)", min_value=0.1, max_value=10.0, value=1.00, step=0.1)
+            rho_he = st.number_input("Massa Jenis Air ρ (kg/m³)", min_value=900.0, max_value=1100.0, value=997.0, step=1.0)
+            cp_he = st.number_input("Kalor Jenis Air cp (J/kg·°C)", min_value=3500.0, max_value=4500.0, value=4184.0, step=10.0)
+
+        elif "PP3" in selected_module:
+            if "Distribusi Intensitas" in selected_submodule:
+                luas_acuan_rad = st.number_input("Luas Permukaan Acuan A (m²)", min_value=0.01, max_value=10.0, value=1.00, step=0.05)
+                emisivitas_ling = st.number_input("Emisivitas Lingkungan (ε)", min_value=0.1, max_value=1.0, value=0.95, step=0.01)
+            elif "Benda Hitam" in selected_submodule:
+                luas_pelat_bh = st.number_input("Luas Permukaan Pelat A (m²)", min_value=0.005, max_value=2.0, value=0.04, step=0.005, format="%.3f")
+                emisivitas_bh = st.number_input("Emisivitas / Absorptivitas (ε)", min_value=0.1, max_value=1.0, value=0.95, step=0.01)
+            else:
+                luas_pv_m2 = st.number_input("Luas Modul Surya A_PV (m²)", min_value=0.01, max_value=10.0, value=0.35, step=0.01)
+                t_stc_pv = st.number_input("Suhu Referensi STC (°C)", min_value=15.0, max_value=35.0, value=25.0, step=1.0)
+                gamma_pv = st.number_input("Koefisien Suhu Daya γ_P (/°C)", min_value=-0.02, max_value=0.0, value=-0.004, step=0.0005, format="%.4f")
+
+    # Banner identitas sub-modul yang sedang aktif
+    st.markdown(
+        f"""
+        <div class="submodule-banner">
+            <div class="submodule-banner-title">{selected_module} — {selected_submodule}</div>
+            <div class="submodule-banner-desc">{sub_cfg['desc']}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    df = clean_numeric_columns(edited_raw, numeric_cols=numeric_columns)
-    if df.empty:
-        df = base_df.iloc[:1].copy()
-        st.warning("Tabel masih kosong. Silakan isi atau tempel data dari Excel.")
+    st.subheader("1. Sumber Data Pengukuran")
+    input_method = st.radio(
+        "Sumber Data",
+        [
+            "Data Standar Praktikum",
+            "Google Spreadsheet (Online)",
+            "Unggah File CSV / Excel",
+            "Edit Tabel Langsung",
+        ],
+        horizontal=True,
+        label_visibility="collapsed",
+    )
+
+    active_df = pd.DataFrame()
+    extracted_db_params = {}
+    default_sheet = sub_cfg["default_sheet"]
+    text_cols = sub_cfg["text_cols"]
+    weir_filter = sub_cfg.get("weir_filter")
+
+    if input_method == "Data Standar Praktikum":
+        active_df = get_builtin_data(default_sheet, weir_filter=weir_filter)
+        st.caption(f"Menampilkan dataset standar untuk **{selected_submodule}** (tab `{default_sheet}`, {len(active_df)} baris).")
+
+    elif input_method == "Google Spreadsheet (Online)":
+        col_url, col_btn_open = st.columns([4.2, 1.3])
+        with col_url:
+            gsheet_url = st.text_input(
+                "Tautan atau ID Google Spreadsheet",
+                value=st.session_state["gsheet_url_input"],
+                key="gsheet_url_widget",
+            )
+            st.session_state["gsheet_url_input"] = gsheet_url
+        with col_btn_open:
+            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+            st.link_button("Buka Spreadsheet", build_direct_gsheet_url(gsheet_url), use_container_width=True)
+
+        sheet_select_key = f"sheet_selector_{selected_module}_{selected_submodule}"
+        if sheet_select_key not in st.session_state or st.session_state[sheet_select_key] not in ALL_GSHEET_TABS:
+            st.session_state[sheet_select_key] = default_sheet
+
+        col_sheet, col_custom, col_load = st.columns([2.4, 1.6, 1.3])
+        with col_sheet:
+            selected_tab = st.selectbox(
+                "Nama Tab Sheet",
+                options=ALL_GSHEET_TABS,
+                key=sheet_select_key,
+            )
+        with col_custom:
+            custom_tab = st.text_input(
+                "Nama Tab Kustom (opsional)",
+                value="",
+                placeholder=selected_tab,
+                key=f"custom_tab_{selected_module}_{selected_submodule}",
+            )
+        target_sheet = custom_tab.strip() if custom_tab.strip() else selected_tab
+
+        with col_load:
+            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
+            load_clicked = st.button("Muat Ulang Data", type="primary", use_container_width=True)
+
+        cache_key = (extract_gsheet_id(gsheet_url), target_sheet)
+
+        if load_clicked or cache_key not in st.session_state["gsheet_cache"]:
+            try:
+                with st.spinner(f"Memuat tab '{target_sheet}'..."):
+                    fetched_df, fetched_params = load_google_sheet(gsheet_url, target_sheet, text_cols=text_cols)
+                    st.session_state["gsheet_cache"][cache_key] = fetched_df
+                    st.session_state["gsheet_params_cache"][cache_key] = fetched_params
+            except Exception as exc:
+                st.error(f"Gagal membaca Google Spreadsheet: {exc}")
+
+        raw_cached = st.session_state["gsheet_cache"].get(cache_key, pd.DataFrame())
+        extracted_db_params = st.session_state["gsheet_params_cache"].get(cache_key, {})
+
+        if weir_filter in {"persegi", "segitiga"} and not raw_cached.empty:
+            active_df = filter_weir_subdataset(raw_cached, weir_filter)
+            if not active_df.empty:
+                active_df["No"] = list(range(1, len(active_df) + 1))
+        else:
+            active_df = raw_cached.copy()
+
+        if not active_df.empty:
+            st.caption(
+                f"Tersinkronisasi dengan tab **{target_sheet}** → sub-modul **{selected_submodule}** ({len(active_df)} baris)."
+            )
+
+        is_valid_cols, val_msg = validate_required_columns(active_df, sub_cfg["required_cols"], default_sheet)
+        if not active_df.empty and not is_valid_cols:
+            st.warning(val_msg)
+            if target_sheet != default_sheet:
+                if st.button(f"Gunakan Tab {default_sheet}", key=f"fix_tab_{selected_submodule}"):
+                    st.session_state[sheet_select_key] = default_sheet
+                    st.rerun()
+
+    elif input_method == "Unggah File CSV / Excel":
+        uploaded = st.file_uploader("Pilih file CSV atau Excel (.csv, .xlsx)", type=["csv", "xlsx"])
+        if uploaded is not None:
+            try:
+                if uploaded.name.lower().endswith(".csv"):
+                    raw_up = pd.read_csv(uploaded, dtype=str)
+                else:
+                    xls = pd.ExcelFile(uploaded)
+                    chosen_xl_sheet = st.selectbox("Pilih Lembar Kerja Excel", xls.sheet_names)
+                    raw_up = pd.read_excel(xls, sheet_name=chosen_xl_sheet, dtype=str)
+                parsed_up, extracted_db_params = parse_smart_sheet(raw_up, text_cols=text_cols)
+                if weir_filter in {"persegi", "segitiga"} and not parsed_up.empty:
+                    active_df = filter_weir_subdataset(parsed_up, weir_filter)
+                    if not active_df.empty:
+                        active_df["No"] = list(range(1, len(active_df) + 1))
+                else:
+                    active_df = parsed_up
+                st.caption(f"File **{uploaded.name}** dimuat untuk **{selected_submodule}** ({len(active_df)} baris).")
+            except Exception as exc:
+                st.error(f"Berkas tidak dapat dibaca: {exc}")
+        else:
+            st.info("Unggah berkas CSV atau Excel (mendukung struktur multi-tabel database terbaru) untuk memulai.")
+
     else:
-        st.caption(f"Data aktif: **{len(df)} baris** siap dihitung (format desimal koma `,` otomatis dikonversi).")
+        base_manual = get_builtin_data(default_sheet, weir_filter=weir_filter)
+        st.caption(f"Ubah nilai langsung pada sel tabel **{selected_submodule}** atau tambahkan baris pengukuran baru:")
+        edited = st.data_editor(
+            base_manual,
+            num_rows="dynamic",
+            use_container_width=True,
+            key=f"editor_{selected_module}_{selected_submodule}",
+        )
+        active_df = sanitize_dataframe(edited, text_cols=text_cols)
 
-if source_mode != "Edit Tabel Langsung":
-    with st.expander("Lihat Tabel Data Mentah", expanded=False):
-        st.dataframe(df, use_container_width=True, hide_index=True)
+    if extracted_db_params:
+        with st.expander("Parameter Konstanta Terbaca dari Database", expanded=False):
+            param_preview = pd.DataFrame(
+                [{"Parameter": k, "Nilai": v} for k, v in extracted_db_params.items()]
+            )
+            st.dataframe(param_preview, use_container_width=True, hide_index=True)
 
-st.divider()
+    st.markdown("---")
+    st.subheader("2. Hasil Perhitungan & Grafik")
+
+    is_valid, err_msg = validate_required_columns(active_df, sub_cfg["required_cols"], default_sheet)
+    if not is_valid:
+        st.info(err_msg)
+        st.stop()
+
+    try:
+        # ----------------------------------------------------------------------
+        # MODUL 0: MONITORING & KONVERSI SATUAN
+        # ----------------------------------------------------------------------
+        if selected_module == "0. Monitoring & Konversi Satuan":
+            res_df = process_monitoring_umum(active_df)
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Jumlah Sampel", f"{len(res_df)} titik")
+            if "Suhu (°C)" in res_df.columns:
+                c2.metric("Rata-rata Suhu", f"{res_df['Suhu (°C)'].mean():.2f} °C")
+            if "Tekanan (kPa)" in res_df.columns:
+                c3.metric("Rata-rata Tekanan", f"{res_df['Tekanan (kPa)'].mean():.3f} kPa")
+            if "Daya Listrik (W)" in res_df.columns:
+                c4.metric("Rata-rata Daya", f"{res_df['Daya Listrik (W)'].mean():.2f} W")
+
+            x_col = "Waktu Aktual" if "Waktu Aktual" in res_df.columns else ("No" if "No" in res_df.columns else res_df.columns[0])
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                unit_suhu = st.selectbox("Satuan Grafik Suhu", ["Suhu (°C)", "Suhu (°F)", "Suhu (K)"])
+                if unit_suhu in res_df.columns:
+                    fig1 = px.line(res_df, x=x_col, y=unit_suhu, markers=True, title=f"Perubahan {unit_suhu}")
+                    fig1.update_traces(line_color="#30628c")
+                    st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                unit_daya = st.selectbox("Satuan Grafik Besaran Listrik", ["Daya Listrik (W)", "Daya Listrik (kW)", "Tegangan Listrik (V)", "Arus Listrik (A)"])
+                if unit_daya in res_df.columns:
+                    fig2 = px.line(res_df, x=x_col, y=unit_daya, markers=True, title=f"Perubahan {unit_daya}")
+                    fig2.update_traces(line_color="#b45309")
+                    st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        # ----------------------------------------------------------------------
+        # MODUL MF1: PENGUKURAN LAJU ALIRAN DENGAN VENTURI
+        # ----------------------------------------------------------------------
+        elif "MF1" in selected_module:
+            res_df = calc_mf1_venturi(active_df, d1_mm / 1000.0, d2_mm / 1000.0, cd_venturi, rho_air_mf1)
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Aktual Venturi Maks", f"{res_df['Debit Aktual Venturi (L/s)'].max():.3f} L/s")
+            c2.metric("Debit Orifice Maks", f"{res_df['Debit Orifice (m³/s)'].max()*1000:.3f} L/s")
+            c3.metric("Rata-rata Selisih vs Orifice", f"{res_df['Selisih Debit vs Orifice (%)'].mean():.2f} %")
+            c4.metric("Kecepatan Leher V2 Maks", f"{res_df['Kecepatan Leher Venturi V2 (m/s)'].max():.2f} m/s")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = go.Figure()
+                fig1.add_trace(go.Scatter(
+                    x=res_df["Kecepatan Pompa (rpm)"],
+                    y=res_df["Debit Orifice (m³/s)"] * 1000.0,
+                    mode="lines+markers",
+                    name="Debit Orifice (L/s)",
+                    line=dict(color="#30628c"),
+                ))
+                fig1.add_trace(go.Scatter(
+                    x=res_df["Kecepatan Pompa (rpm)"],
+                    y=res_df["Debit Aktual Venturi (L/s)"],
+                    mode="lines+markers",
+                    name="Debit Aktual Venturi (L/s)",
+                    line=dict(color="#0f766e"),
+                ))
+                fig1.add_trace(go.Scatter(
+                    x=res_df["Kecepatan Pompa (rpm)"],
+                    y=res_df["Debit Teoritis Venturi (m³/s)"] * 1000.0,
+                    mode="lines+markers",
+                    name="Debit Teoritis Venturi (L/s)",
+                    line=dict(color="#d97706", dash="dash"),
+                ))
+                fig1.update_layout(
+                    title="Perbandingan Debit Aliran terhadap Kecepatan Pompa",
+                    xaxis_title="Kecepatan Pompa (rpm)",
+                    yaxis_title="Debit Aliran (L/s)",
+                )
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    res_df,
+                    x="Kecepatan Pompa (rpm)",
+                    y="Beda Tekanan Venturi ΔP (Pa)",
+                    markers=True,
+                    title="Beda Tekanan Venturi ΔP (Pa) terhadap Kecepatan Pompa",
+                )
+                fig2.update_traces(line_color="#1d4ed8")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        # ----------------------------------------------------------------------
+        # MODUL MF2: RUGI-RUGI ALIRAN PADA PIPA (MATERIAL & KATUP)
+        # ----------------------------------------------------------------------
+        elif "MF2" in selected_module and "Variasi Material" in selected_submodule:
+            res_df = calc_mf2_material(active_df, rho_air_mf2, nu_air_mf2)
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Head Loss Mayor Maks", f"{res_df['Head Loss Mayor hf (m)'].max():.4f} m")
+            c2.metric("Faktor Gesekan f Rata-rata", f"{res_df['Faktor Gesekan Darcy (f)'].mean():.5f}")
+            c3.metric("Kecepatan Aliran Maks", f"{res_df['Kecepatan Aliran v (m/s)'].max():.2f} m/s")
+            c4.metric("Bilangan Reynolds Maks", f"{res_df['Bilangan Reynolds (Re)'].max():,.0f}")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = px.line(
+                    res_df,
+                    x="Debit Aliran (m³/s)",
+                    y="Head Loss Mayor hf (m)",
+                    color="Jenis Pipa",
+                    markers=True,
+                    title="Head Loss Mayor hf terhadap Debit Aliran",
+                )
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    res_df,
+                    x="Bilangan Reynolds (Re)",
+                    y="Faktor Gesekan Darcy (f)",
+                    color="Jenis Pipa",
+                    markers=True,
+                    title="Faktor Gesekan Darcy f terhadap Bilangan Reynolds",
+                )
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        elif "MF2" in selected_module and "Bukaan Katup" in selected_submodule:
+            res_df = calc_mf2_katup(active_df, d_katup_mm / 1000.0, rho_air_mf2)
+
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Head Loss Minor Maks", f"{res_df['Head Loss Minor hm (m)'].max():.4f} m")
+            c2.metric("Koefisien Katup K Maksimum", f"{res_df['Koefisien Kerugian Katup (K)'].max():.3f}")
+            c3.metric("Koefisien Katup K Minimum", f"{res_df['Koefisien Kerugian Katup (K)'].min():.3f}")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = px.line(
+                    res_df,
+                    x="Bukaan Katup (°)",
+                    y="Koefisien Kerugian Katup (K)",
+                    color="Jenis Pipa",
+                    markers=True,
+                    title="Koefisien Kerugian Katup (K) terhadap Bukaan Katup",
+                )
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    res_df,
+                    x="Bukaan Katup (°)",
+                    y="Head Loss Minor hm (m)",
+                    color="Jenis Pipa",
+                    markers=True,
+                    title="Head Loss Minor hm terhadap Bukaan Katup",
+                )
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        # ----------------------------------------------------------------------
+        # MODUL MF3: KARAKTERISTIK FAN (DIPISAH: VENTURI VS PITOT)
+        # ----------------------------------------------------------------------
+        elif "MF3" in selected_module and "Venturi" in selected_submodule:
+            res_df = calc_mf3_fan_venturi(
+                active_df,
+                d1_fan_mm / 1000.0,
+                d2_fan_mm / 1000.0,
+                koef_ekspansi_fan,
+                p_atm_fan,
+                cosphi_fan,
+            )
+            res_df["Putaran"] = res_df["Putaran Fan (rpm)"].apply(lambda x: f"{int(x)} rpm" if not pd.isna(x) else "-")
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Udara Maks", f"{res_df['Debit Udara Q (L/s)'].max():.2f} L/s")
+            c2.metric("Beda Tekanan Statis Maks", f"{res_df['Beda Tekanan Statis ΔP (kPa)'].max():.4f} kPa")
+            c3.metric("Daya Fluida Fan Maks", f"{res_df['Daya Fluida Fan (W)'].max():.2f} W")
+            c4.metric("Efisiensi Fan Maks", f"{res_df['Efisiensi Fan η (%)'].max():.2f} %")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = px.line(
+                    res_df.sort_values(["Putaran Fan (rpm)", "Debit Udara Q (m³/s)"]),
+                    x="Debit Udara Q (m³/s)",
+                    y="Beda Tekanan Statis ΔP (kPa)",
+                    color="Putaran",
+                    markers=True,
+                    title="Kurva Karakteristik Fan (Venturi): ΔP Statis vs Debit Udara",
+                )
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    res_df.sort_values(["Putaran Fan (rpm)", "Debit Udara Q (m³/s)"]),
+                    x="Debit Udara Q (m³/s)",
+                    y="Efisiensi Fan η (%)",
+                    color="Putaran",
+                    markers=True,
+                    title="Efisiensi Fan η (%) terhadap Debit Udara",
+                )
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        elif "MF3" in selected_module and "Pitot" in selected_submodule:
+            res_df = calc_mf3_fan_pitot(active_df, d_saluran_pitot_mm / 1000.0, p_atm_fan, mu_udara_pitot)
+            res_df["Seri Pengujian"] = (
+                res_df["Putaran Fan (rpm)"].apply(lambda x: f"{int(x)} rpm" if not pd.isna(x) else "-")
+                + " · "
+                + res_df["Kondisi Katup"].astype(str)
+            )
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Kecepatan Lokal Pitot Maks", f"{res_df['Kecepatan Lokal Pitot v (m/s)'].max():.2f} m/s")
+            c2.metric("Kecepatan Rata-rata", f"{res_df['Kecepatan Lokal Pitot v (m/s)'].mean():.2f} m/s")
+            c3.metric("Debit Aliran Lokal Maks", f"{res_df['Debit Aliran Q (L/s)'].max():.2f} L/s")
+            c4.metric("Bilangan Reynolds Maks", f"{res_df['Bilangan Reynolds (Re)'].max():,.0f}")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = px.line(
+                    res_df.sort_values(["Seri Pengujian", "Posisi Pitot Y (cm)"]),
+                    x="Posisi Pitot Y (cm)",
+                    y="Kecepatan Lokal Pitot v (m/s)",
+                    color="Seri Pengujian",
+                    markers=True,
+                    title="Profil Distribusi Kecepatan Melintang Saluran (Pitot)",
+                )
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    res_df.sort_values(["Seri Pengujian", "Posisi Pitot Y (cm)"]),
+                    x="Posisi Pitot Y (cm)",
+                    y="Debit Aliran Q (L/s)",
+                    color="Seri Pengujian",
+                    markers=True,
+                    title="Distribusi Debit Aliran Q (L/s) terhadap Posisi Pitot Y",
+                )
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        # ----------------------------------------------------------------------
+        # MODUL MF4: SALURAN TERBUKA (DIPISAH: BENDUNG PERSEGI VS SEGITIGA V)
+        # ----------------------------------------------------------------------
+        elif "MF4" in selected_module and "Persegi" in selected_submodule:
+            res_df = calc_mf4_bendung_persegi(active_df, lebar_b_default=lebar_bendung_b, g=g_mf4)
+            if res_df.empty:
+                st.warning("Tidak ditemukan baris data untuk Bendung Persegi pada dataset aktif.")
+                st.stop()
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Aktual Maks (Persegi)", f"{res_df['Debit Aktual (L/s)'].max():.4f} L/s")
+            c2.metric("Debit Teoritis Maks (Persegi)", f"{res_df['Debit Teoritis Persegi (m³/s)'].max()*1000:.4f} L/s")
+            c3.metric("Koefisien Debit Cd Rata-rata", f"{res_df['Koefisien Debit Cd'].mean():.4f}")
+            c4.metric("Tinggi Muka Air H Maks", f"{res_df['Tinggi Muka Air H (m)'].max()*100:.2f} cm")
+
+            sorted_df = res_df.sort_values("Tinggi Muka Air H (m)")
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = go.Figure()
+                fig1.add_trace(go.Scatter(
+                    x=sorted_df["Tinggi Muka Air H (m)"],
+                    y=sorted_df["Debit Aktual (L/s)"],
+                    mode="lines+markers",
+                    name="Debit Aktual (L/s)",
+                    line=dict(color="#30628c"),
+                ))
+                fig1.add_trace(go.Scatter(
+                    x=sorted_df["Tinggi Muka Air H (m)"],
+                    y=sorted_df["Debit Teoritis Persegi (m³/s)"] * 1000.0,
+                    mode="lines+markers",
+                    name="Debit Teoritis Persegi (L/s)",
+                    line=dict(color="#d97706", dash="dash"),
+                ))
+                fig1.update_layout(
+                    title="Bendung Persegi: Kurva Debit terhadap Tinggi Muka Air H",
+                    xaxis_title="Tinggi Muka Air H (m)",
+                    yaxis_title="Debit Aliran (L/s)",
+                )
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    sorted_df,
+                    x="Tinggi Muka Air H (m)",
+                    y="Koefisien Debit Cd",
+                    markers=True,
+                    title="Bendung Persegi: Koefisien Debit Cd terhadap Tinggi Muka Air H",
+                )
+                fig2.update_traces(line_color="#0f766e")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        elif "MF4" in selected_module and "Segitiga V" in selected_submodule:
+            res_df = calc_mf4_bendung_segitiga(active_df, setengah_sudut_default=setengah_sudut_alfa, g=g_mf4)
+            if res_df.empty:
+                st.warning("Tidak ditemukan baris data untuk Bendung Segitiga V pada dataset aktif.")
+                st.stop()
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Aktual Maks (Segitiga V)", f"{res_df['Debit Aktual (L/s)'].max():.4f} L/s")
+            c2.metric("Debit Teoritis Maks (Segitiga V)", f"{res_df['Debit Teoritis Segitiga V (m³/s)'].max()*1000:.4f} L/s")
+            c3.metric("Koefisien Debit Cd Rata-rata", f"{res_df['Koefisien Debit Cd'].mean():.4f}")
+            c4.metric("Tinggi Muka Air H Maks", f"{res_df['Tinggi Muka Air H (m)'].max()*100:.2f} cm")
+
+            sorted_df = res_df.sort_values("Tinggi Muka Air H (m)")
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = go.Figure()
+                fig1.add_trace(go.Scatter(
+                    x=sorted_df["Tinggi Muka Air H (m)"],
+                    y=sorted_df["Debit Aktual (L/s)"],
+                    mode="lines+markers",
+                    name="Debit Aktual (L/s)",
+                    line=dict(color="#1d4ed8"),
+                ))
+                fig1.add_trace(go.Scatter(
+                    x=sorted_df["Tinggi Muka Air H (m)"],
+                    y=sorted_df["Debit Teoritis Segitiga V (m³/s)"] * 1000.0,
+                    mode="lines+markers",
+                    name="Debit Teoritis Segitiga V (L/s)",
+                    line=dict(color="#d97706", dash="dash"),
+                ))
+                fig1.update_layout(
+                    title="Bendung Segitiga V: Kurva Debit terhadap Tinggi Muka Air H",
+                    xaxis_title="Tinggi Muka Air H (m)",
+                    yaxis_title="Debit Aliran (L/s)",
+                )
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    sorted_df,
+                    x="Tinggi Muka Air H (m)",
+                    y="Koefisien Debit Cd",
+                    markers=True,
+                    title="Bendung Segitiga V: Koefisien Debit Cd terhadap Tinggi Muka Air H",
+                )
+                fig2.update_traces(line_color="#b45309")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        # ----------------------------------------------------------------------
+        # MODUL PP1: PERPINDAHAN PANAS KONDUKSI
+        # ----------------------------------------------------------------------
+        elif "PP1" in selected_module:
+            res_df = calc_pp1_konduksi(active_df, panjang_spesimen_m, lebar_spesimen_m, dx_spesimen_m)
+            steady_k = res_df["Konduktivitas Termal k (W/m·°C)"].tail(5).mean()
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Daya Pemanas Rata-rata", f"{res_df['Daya Pemanas Qin (W)'].mean():.2f} W")
+            c2.metric("Beda Suhu ΔT Maks", f"{res_df['Beda Suhu ΔT (°C)'].max():.2f} °C")
+            c3.metric("Fluks Panas Rata-rata", f"{res_df["Fluks Panas q'' (W/m²)"].mean():,.1f} W/m²")
+            c4.metric("Konduktivitas k (Tunak)", f"{steady_k:.3f} W/m·°C")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = go.Figure()
+                fig1.add_trace(go.Scatter(x=res_df["Waktu (menit)"], y=res_df["Suhu T1 (°C)"], mode="lines+markers", name="Suhu T1 (°C)", line=dict(color="#b91c1c")))
+                fig1.add_trace(go.Scatter(x=res_df["Waktu (menit)"], y=res_df["Suhu T2 (°C)"], mode="lines+markers", name="Suhu T2 (°C)", line=dict(color="#30628c")))
+                fig1.update_layout(title="Distribusi Suhu Spesimen terhadap Waktu", xaxis_title="Waktu (menit)", yaxis_title="Suhu (°C)")
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(res_df, x="Waktu (menit)", y="Konduktivitas Termal k (W/m·°C)", markers=True, title="Konduktivitas Termal Tampak k terhadap Waktu")
+                fig2.update_traces(line_color="#0f766e")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        # ----------------------------------------------------------------------
+        # MODUL PP2: PERPINDAHAN PANAS KONVEKSI
+        # ----------------------------------------------------------------------
+        elif "PP2" in selected_module:
+            res_df = calc_pp2_konveksi(active_df, di_he_m, panjang_he_m, rho_he, cp_he)
+            x_idx = res_df["No"] if "No" in res_df.columns else np.arange(1, len(res_df) + 1)
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Kalor Dilepas Qh Rata-rata", f"{res_df['Kalor Dilepas Qh (W)'].mean():.1f} W")
+            c2.metric("Kalor Diterima Qc Rata-rata", f"{res_df['Kalor Diterima Qc (W)'].mean():.1f} W")
+            c3.metric("LMTD Rata-rata", f"{res_df['LMTD (°C)'].mean():.2f} °C")
+            c4.metric("Koefisien U Rata-rata", f"{res_df['Koefisien Menyeluruh U (W/m²·°C)'].mean():.1f} W/m²·°C")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = go.Figure()
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Masuk Panas Th1 (°C)"], mode="lines+markers", name="Th1 Masuk (°C)", line=dict(color="#b91c1c")))
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Keluar Panas Th2 (°C)"], mode="lines+markers", name="Th2 Keluar (°C)", line=dict(color="#ea580c")))
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Masuk Dingin Tc1 (°C)"], mode="lines+markers", name="Tc1 Masuk (°C)", line=dict(color="#1d4ed8")))
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Keluar Dingin Tc2 (°C)"], mode="lines+markers", name="Tc2 Keluar (°C)", line=dict(color="#0284c7")))
+                fig1.update_layout(title="Profil Suhu Fluida Panas dan Dingin", xaxis_title="Pengambilan Data Ke-", yaxis_title="Suhu (°C)")
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(res_df, x=x_idx, y="Koefisien Menyeluruh U (W/m²·°C)", markers=True, title="Koefisien Perpindahan Kalor Menyeluruh U")
+                fig2.update_layout(xaxis_title="Pengambilan Data Ke-")
+                fig2.update_traces(line_color="#30628c")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        # ----------------------------------------------------------------------
+        # MODUL PP3: PERPINDAHAN PANAS RADIASI & SURYA
+        # ----------------------------------------------------------------------
+        elif "PP3" in selected_module and "Distribusi Intensitas" in selected_submodule:
+            res_df = calc_pp3_intensitas(active_df, luas_acuan_rad, emisivitas_ling)
+
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Intensitas Radiasi Maks", f"{res_df['Intensitas Radiasi (W/m²)'].max():.1f} W/m²")
+            c2.metric("Intensitas Radiasi Min", f"{res_df['Intensitas Radiasi (W/m²)'].min():.1f} W/m²")
+            c3.metric("Suhu Lingkungan Rata-rata", f"{res_df['Suhu Lingkungan (°C)'].mean():.2f} °C")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = px.line(res_df, x="Waktu Pengamatan", y="Intensitas Radiasi (W/m²)", color="Titik Lokasi", markers=True, title="Intensitas Radiasi Matahari per Titik Lokasi")
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                avg_loc = res_df.groupby("Titik Lokasi", as_index=False)["Intensitas Radiasi (W/m²)"].mean()
+                fig2 = px.bar(avg_loc, x="Titik Lokasi", y="Intensitas Radiasi (W/m²)", color="Titik Lokasi", title="Rata-rata Intensitas Radiasi per Lokasi")
+                fig2.update_layout(showlegend=False)
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        elif "PP3" in selected_module and "Benda Hitam" in selected_submodule:
+            res_df = calc_pp3_bendahitam(active_df, luas_pelat_bh, emisivitas_bh)
+            res_df["Urutan Waktu"] = res_df["Waktu Pengamatan"].astype(str).str.extract(r"(\d+\.?\d*)")[0].astype(float)
+            res_df = res_df.sort_values(["Urutan Waktu", "Nama Benda"]).drop(columns=["Urutan Waktu"]).reset_index(drop=True)
+
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Suhu Spesimen Maksimum", f"{res_df['Suhu Benda (°C)'].max():.1f} °C")
+            c2.metric("Kenaikan Suhu ΔT Maks", f"{res_df['Kenaikan Suhu ΔT (°C)'].max():.1f} °C")
+            c3.metric("Emisi Neto Maks", f"{res_df['Emisi Neto Qemisi (W)'].max():.3f} W")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = px.line(res_df, x="Waktu Pengamatan", y="Suhu Benda (°C)", color="Nama Benda", markers=True, title="Kenaikan Suhu Spesimen Benda Hitam terhadap Waktu")
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(res_df, x="Waktu Pengamatan", y="Emisi Neto Qemisi (W)", color="Nama Benda", markers=True, title="Emisi Termal Neto (Stefan-Boltzmann)")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        elif "PP3" in selected_module and "Solar PV" in selected_submodule:
+            res_df = calc_pp3_solarpv(active_df, luas_pv_m2, t_stc_pv, gamma_pv)
+
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Daya Output DC Maks", f"{res_df['Daya Listrik Output Pout (W)'].max():.2f} W")
+            c2.metric("Efisiensi Panel Rata-rata", f"{res_df['Efisiensi Panel PV (%)'].mean():.2f} %")
+            c3.metric("Iradiasi Surya Maks", f"{res_df['Iradiasi Surya (W/m²)'].max():.1f} W/m²")
+            c4.metric("Suhu Panel Maksimum", f"{res_df['Suhu Panel (°C)'].max():.1f} °C")
+
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
+                fig1 = px.line(res_df, x="Waktu Pengamatan", y="Daya Listrik Output Pout (W)", markers=True, title="Daya Keluaran DC Modul Surya terhadap Waktu")
+                fig1.update_traces(line_color="#30628c")
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.scatter(res_df, x="Iradiasi Surya (W/m²)", y="Efisiensi Panel PV (%)", size="Suhu Panel (°C)", color="Suhu Panel (°C)", title="Efisiensi Panel PV terhadap Iradiasi dan Suhu")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
+
+        st.subheader("3. Tabel Hasil Perhitungan")
+        st.dataframe(res_df, use_container_width=True, hide_index=True)
+
+        csv_export = res_df.to_csv(index=False).encode("utf-8-sig")
+        st.download_button(
+            label="Unduh Tabel Hasil (CSV)",
+            data=csv_export,
+            file_name=f"Hasil Analisis - {selected_submodule}.csv",
+            mime="text/csv",
+        )
+
+    except Exception as e:
+        st.error(f"Terjadi kendala saat menghitung data atau menampilkan grafik: {e}")
+
 
 # ==============================================================================
-# TAHAP 5 [MATCH-CASE, FOR LOOP & SEQUENCE]: PROSES PERHITUNGAN & GRAFIK
+# 8. MODE B: SIMULASI SENSOR REAL-TIME (EDUKASI INSTRUMENTASI)
 # ==============================================================================
-st.header("2. Hasil Perhitungan & Grafik")
-jumlah_baris = len(df)
-calc = df.copy()
+else:
+    st.caption(
+        "Mode simulasi menghasilkan data sintetis untuk latihan akuisisi data dan konversi satuan. "
+        "Pilihan tipe sensor menentukan rentang derau (noise) dan resolusi pembacaan."
+    )
 
-# [SELECTION - INSTRUKSI CASE]: Memilih blok algoritma perhitungan berdasarkan modul aktif
-match active_tab:
-    case "MF1 Venturi":
-        # 1. SEQUENCE: Hitung parameter geometri tetap sebelum perulangan baris
-        d1 = params["d1_mm"] / 1000.0
-        d2 = params["d2_mm"] / 1000.0
-        g = params["g"]
-        a2 = (math.pi / 4.0) * (d2 ** 2)
-        beta = d2 / d1
+    st.subheader("1. Variabel Pengukuran")
+    cols = st.columns(5)
+    variable_names = list(SIM_CONFIG.keys())
+    if "sim_variable" not in st.session_state:
+        st.session_state["sim_variable"] = "Suhu"
 
-        list_q_orifice_ls = []
-        list_q_teoritis_ls = []
-        list_cd = []
-        list_re = []
+    for col, name in zip(cols, variable_names):
+        cfg = SIM_CONFIG[name]
+        is_selected = st.session_state["sim_variable"] == name
+        card_cls = "sensor-card active" if is_selected else "sensor-card"
+        with col:
+            st.markdown(
+                f"""
+                <div class="{card_cls}">
+                    <span class="sensor-card-tag">{cfg['tag']} · {cfg['source_unit']}</span>
+                    <div class="sensor-card-title">{name}</div>
+                    <div class="sensor-card-desc">{cfg['description']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
+            if st.button(f"Pilih {name}", key=f"sim_select_{name}", use_container_width=True):
+                st.session_state["sim_variable"] = name
+                st.rerun()
 
-        # 2. REPETITION (FOR): Hitung setiap baris pengukuran dari indeks 0 sampai jumlah_baris - 1
-        for i in range(0, jumlah_baris, 1):
-            q_ori = float(calc.loc[i, "Debit Orifice (m³/s)"])
-            dh = max(float(calc.loc[i, "Beda Tinggi Venturi (m)"]), 1e-9)
-            suhu = float(calc.loc[i, "Suhu Air (°C)"])
+    variable = st.session_state["sim_variable"]
+    cfg = SIM_CONFIG[variable]
 
-            # Sequence perhitungan fisika per baris
-            q_ori_ls = q_ori * 1000.0
-            q_th_m3s = a2 * math.sqrt((2.0 * g * dh) / max(1.0 - beta ** 4, 1e-6))
-            q_th_ls = q_th_m3s * 1000.0
-            cd_val = q_ori / q_th_m3s
-            nu = 1.79e-6 / (1.0 + 0.03368 * suhu + 0.000221 * (suhu ** 2))
-            v_throat = q_ori / a2
-            re_val = (v_throat * d2) / nu
+    st.markdown("---")
+    left, right = st.columns([1.1, 1.9], gap="large")
 
-            list_q_orifice_ls.append(q_ori_ls)
-            list_q_teoritis_ls.append(q_th_ls)
-            list_cd.append(cd_val)
-            list_re.append(re_val)
+    with left:
+        st.subheader("2. Parameter Akuisisi")
+        sensor_name = st.selectbox("Model Sensor", list(SENSOR_OPTIONS[variable].keys()), key=f"sim_sensor_{variable}")
+        noise_limit, sensor_resolution, sensor_description = SENSOR_OPTIONS[variable][sensor_name]
+        st.caption(
+            f"{sensor_description} · Derau ±{noise_limit} {cfg['source_unit']} · Resolusi {sensor_resolution} {cfg['source_unit']}"
+        )
 
-        calc["Q_orifice_Ls"] = list_q_orifice_ls
-        calc["Q_teoritis_Ls"] = list_q_teoritis_ls
-        calc["Cd"] = list_cd
-        calc["Re"] = list_re
+        target_unit = st.selectbox("Satuan Keluaran", cfg["units"], key=f"sim_unit_{variable}")
+        sample_count = st.number_input("Jumlah Sampel", min_value=1, max_value=500, value=15, step=1)
+        interval_value = st.number_input("Interval Antar Sampel", min_value=0.1, max_value=1440.0, value=1.0, step=0.5)
+        interval_unit = st.selectbox("Satuan Interval", ["Detik", "Menit"], key=f"sim_int_unit_{variable}")
+        interval_seconds = float(interval_value) * (60.0 if interval_unit == "Menit" else 1.0)
 
-        # 3. SEQUENCE: Tampilkan ringkasan metrik dan 2 grafik
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Debit Maksimum", f"{max(list_q_orifice_ls):.3f} L/s", border=True)
-        m2.metric("Koefisien Debit Cd Rata-rata", f"{sum(list_cd) / len(list_cd):.4f}", border=True)
-        m3.metric("Beda Tinggi Venturi Maks", f"{calc['Beda Tinggi Venturi (m)'].max():.3f} m", border=True)
-        m4.metric("Bilangan Reynolds Maks", f"{max(list_re):,.0f}", border=True)
+        duration_value = st.number_input("Batas Durasi", min_value=0.1, max_value=1440.0, value=30.0, step=1.0)
+        duration_unit = st.selectbox("Satuan Durasi", ["Detik", "Menit"], key=f"sim_dur_unit_{variable}")
+        duration_seconds = float(duration_value) * (60.0 if duration_unit == "Menit" else 1.0)
 
-        col_left, col_right = st.columns(2, gap="medium")
-        with col_left:
-            fig1 = go.Figure()
-            fig1.add_trace(go.Scatter(x=calc["Kecepatan Pompa (rpm)"], y=calc["Q_orifice_Ls"], mode="lines+markers", name="Debit Orifice (L/s)", line=dict(color="#1f4e78", width=2.5)))
-            fig1.add_trace(go.Scatter(x=calc["Kecepatan Pompa (rpm)"], y=calc["Q_teoritis_Ls"], mode="lines+markers", name="Debit Teoritis Venturi (L/s)", line=dict(color="#e67e22", width=2.5, dash="dash")))
-            fig1.update_xaxes(title_text="Kecepatan Pompa (rpm)")
-            fig1.update_yaxes(title_text="Debit Aliran (L/s)", rangemode="tozero")
-            render_chart(fig1, "Debit Aliran terhadap Kecepatan Pompa", show_legend=True)
+        realtime = st.checkbox("Simulasi waktu nyata (jeda sesuai interval)", value=False)
+        btn_col1, btn_col2 = st.columns(2)
+        with btn_col1:
+            run_button = st.button("Mulai Pengambilan", type="primary", use_container_width=True)
+        with btn_col2:
+            reset_button = st.button("Hapus Data", use_container_width=True)
 
-        with col_right:
-            fig2 = go.Figure()
-            fig2.add_trace(go.Scatter(x=calc["Re"], y=calc["Cd"], mode="lines+markers", name="Koefisien Debit Cd", line=dict(color="#1d4ed8", width=2.5)))
-            fig2.update_xaxes(title_text="Bilangan Reynolds (Re)")
-            fig2.update_yaxes(title_text="Koefisien Debit Cd")
-            render_chart(fig2, "Koefisien Debit Cd terhadap Bilangan Reynolds", show_legend=False)
+    with right:
+        st.subheader("3. Spesifikasi Kanal Aktif")
+        st.markdown(
+            f"""
+            <div class="sensor-card active" style="min-height:auto;padding:18px;">
+                <span class="sensor-card-tag">{cfg['tag']}</span>
+                <div style="font-size:1.2rem;font-weight:700;margin-bottom:6px;">{variable} ({sensor_name})</div>
+                <div style="font-size:0.9rem;color:#334155;">{cfg['description']}</div>
+                <div style="margin-top:10px;font-size:0.84rem;color:#475569;">
+                    Satuan Dasar: <b>{cfg['source_unit']}</b> &nbsp;|&nbsp;
+                    Satuan Tampilan: <b>{target_unit}</b> &nbsp;|&nbsp;
+                    Rentang Ukur: <b>{cfg['min']} s.d. {cfg['max']} {cfg['source_unit']}</b>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
+        )
 
-    case "MF2 Rugi Pipa Material":
-        rho, g = params["rho"], params["g"]
-        list_hl, list_f = [], []
+        if reset_button:
+            st.session_state.pop("sim_records", None)
+            st.rerun()
 
-        for i in range(0, jumlah_baris, 1):
-            p1 = float(calc.loc[i, "Tekanan Masuk P1 (bar)"])
-            p2 = float(calc.loc[i, "Tekanan Keluar P2 (bar)"])
-            d_pipa = max(float(calc.loc[i, "Diameter Dalam (m)"]), 1e-6)
-            l_pipa = max(float(calc.loc[i, "Panjang Pipa (m)"]), 1e-6)
-            q_aliran = float(calc.loc[i, "Debit Aliran (m³/s)"])
+        if run_button:
+            records = []
+            start = time.monotonic()
+            progress = st.progress(0, text="Menjalankan pengambilan sampel...")
+            for i in range(1, int(sample_count) + 1):
+                scheduled_elapsed = (i - 1) * interval_seconds
+                if scheduled_elapsed > duration_seconds:
+                    break
+                if realtime and i > 1:
+                    time.sleep(interval_seconds)
+                elapsed = time.monotonic() - start if realtime else scheduled_elapsed
+                if elapsed > duration_seconds:
+                    break
 
-            hl = ((p1 - p2) * 1e5) / (rho * g)
-            luas = (math.pi / 4.0) * (d_pipa ** 2)
-            kecepatan = max(q_aliran / luas, 1e-6)
-            faktor_f = (2.0 * g * d_pipa * hl) / (l_pipa * (kecepatan ** 2))
+                raw = simulate_sensor_value(variable, i, sensor_name)
+                converted = convert_sim_unit(raw, variable, target_unit)
+                records.append({
+                    "No": i,
+                    "Waktu (detik)": round(elapsed, 3),
+                    "Waktu (menit)": round(elapsed / 60.0, 4),
+                    "Variabel": variable,
+                    "Sensor": sensor_name,
+                    "Nilai Mentah": raw,
+                    "Satuan Dasar": cfg["source_unit"],
+                    "Nilai Konversi": converted,
+                    "Satuan Keluaran": target_unit,
+                })
+                progress.progress(i / int(sample_count), text=f"Sampel {i} dari {int(sample_count)}")
 
-            list_hl.append(hl)
-            list_f.append(faktor_f)
+            st.session_state["sim_records"] = records
+            st.session_state["sim_last_variable"] = variable
+            st.session_state["sim_last_unit"] = target_unit
 
-        calc["Head Loss (m)"] = list_hl
-        calc["Faktor Gesekan f"] = list_f
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Head Loss Maksimum", f"{max(list_hl):.3f} m", border=True)
-        m2.metric("Head Loss Rata-rata", f"{sum(list_hl) / len(list_hl):.3f} m", border=True)
-        m3.metric("Faktor Gesekan f Rata-rata", f"{sum(list_f) / len(list_f):.4f}", border=True)
-        m4.metric("Jumlah Variasi Pipa", f"{calc['Jenis Pipa'].nunique()} Material", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            for mat, grp in calc.groupby("Jenis Pipa"):
-                fig1.add_trace(go.Scatter(x=grp["Debit Aliran (m³/s)"] * 1000, y=grp["Head Loss (m)"], mode="lines+markers", name=mat))
-            fig1.update_xaxes(title_text="Debit Aliran (L/s)")
-            fig1.update_yaxes(title_text="Head Loss (m)")
-            render_chart(fig1, "Head Loss terhadap Debit Aliran per Material", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            for mat, grp in calc.groupby("Jenis Pipa"):
-                fig2.add_trace(go.Scatter(x=grp["Debit Aliran (m³/s)"] * 1000, y=grp["Faktor Gesekan f"], mode="lines+markers", name=mat))
-            fig2.update_xaxes(title_text="Debit Aliran (L/s)")
-            fig2.update_yaxes(title_text="Faktor Gesekan Darcy (f)")
-            render_chart(fig2, "Faktor Gesekan (f) terhadap Debit Aliran", show_legend=True)
-
-    case "MF2 Rugi Pipa Katup":
-        rho, g = params["rho"], params["g"]
-        list_hl_katup = []
-
-        for i in range(0, jumlah_baris, 1):
-            p1 = float(calc.loc[i, "Tekanan Masuk P1 (bar)"])
-            p2 = float(calc.loc[i, "Tekanan Keluar P2 (bar)"])
-            list_hl_katup.append(((p1 - p2) * 1e5) / (rho * g))
-
-        calc["Head Loss Katup (m)"] = list_hl_katup
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Head Loss Katup Maks", f"{max(list_hl_katup):.3f} m", border=True)
-        m2.metric("Head Loss Katup Min", f"{min(list_hl_katup):.3f} m", border=True)
-        m3.metric("Debit Maksimum", f"{calc['Debit Aliran (m³/s)'].max() * 1000:.2f} L/s", border=True)
-        m4.metric("Rentang Bukaan", f"{calc['Bukaan Katup (°)'].min():.0f}° – {calc['Bukaan Katup (°)'].max():.0f}°", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            for mat, grp in calc.groupby("Jenis Pipa"):
-                fig1.add_trace(go.Scatter(x=grp["Bukaan Katup (°)"], y=grp["Head Loss Katup (m)"], mode="lines+markers", name=mat))
-            fig1.update_xaxes(title_text="Bukaan Katup (°)")
-            fig1.update_yaxes(title_text="Head Loss (m)")
-            render_chart(fig1, "Head Loss terhadap Sudut Bukaan Katup", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            for mat, grp in calc.groupby("Jenis Pipa"):
-                fig2.add_trace(go.Scatter(x=grp["Bukaan Katup (°)"], y=grp["Debit Aliran (m³/s)"] * 1000, mode="lines+markers", name=mat))
-            fig2.update_xaxes(title_text="Bukaan Katup (°)")
-            fig2.update_yaxes(title_text="Debit Aliran (L/s)")
-            render_chart(fig2, "Debit Aliran terhadap Bukaan Katup", show_legend=True)
-
-    case "MF3 Fan Venturi":
-        list_daya = []
-        for i in range(0, jumlah_baris, 1):
-            v = float(calc.loc[i, "Tegangan Listrik (V)"])
-            a = float(calc.loc[i, "Arus Listrik (A)"])
-            list_daya.append(v * a)
-
-        calc["Daya Listrik (W)"] = list_daya
+    records = st.session_state.get("sim_records", [])
+    if records:
+        st.markdown("---")
+        st.subheader("4. Ringkasan & Grafik Simulasi")
+        df_sim = pd.DataFrame(records)
+        vals = df_sim["Nilai Konversi"]
+        last_unit = st.session_state["sim_last_unit"]
+        last_var = st.session_state["sim_last_variable"]
 
         m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Tekanan Statis Maks", f"{calc['Beda Tekanan Statis ΔP (kPa)'].max():.4f} kPa", border=True)
-        m2.metric("Tekanan Venturi Maks", f"{calc['Beda Tekanan Venturi ΔP (kPa)'].max():.4f} kPa", border=True)
-        m3.metric("Daya Motor Maks", f"{max(list_daya):.1f} W", border=True)
-        m4.metric("Putaran Maksimum", f"{calc['Putaran Fan (rpm)'].max():,.0f} rpm", border=True)
+        m1.metric("Jumlah Sampel", f"{len(df_sim)} titik")
+        m2.metric("Nilai Minimum", f"{vals.min():.3f} {last_unit}")
+        m3.metric("Nilai Maksimum", f"{vals.max():.3f} {last_unit}")
+        m4.metric("Rata-rata", f"{vals.mean():.3f} {last_unit}")
 
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            for celah, grp in calc.groupby("Celah Keluaran (cm)"):
-                fig1.add_trace(go.Scatter(x=grp["Putaran Fan (rpm)"], y=grp["Beda Tekanan Statis ΔP (kPa)"], mode="lines+markers", name=f"Celah {celah:g} cm"))
-            fig1.update_xaxes(title_text="Putaran Fan (rpm)")
-            fig1.update_yaxes(title_text="Beda Tekanan Statis ΔP (kPa)")
-            render_chart(fig1, "Tekanan Statis Fan terhadap Putaran", show_legend=True)
+        y_col = f"Nilai ({last_unit})"
+        chart_df = df_sim.rename(columns={"Nilai Konversi": y_col})
+        fig_sim = px.line(chart_df, x="Waktu (detik)", y=y_col, markers=True, title=f"{last_var} terhadap Waktu")
+        fig_sim.update_traces(line_color="#30628c")
+        st.plotly_chart(style_plotly(fig_sim), use_container_width=True)
 
-        with c2:
-            fig2 = go.Figure()
-            for celah, grp in calc.groupby("Celah Keluaran (cm)"):
-                fig2.add_trace(go.Scatter(x=grp["Putaran Fan (rpm)"], y=grp["Daya Listrik (W)"], mode="lines+markers", name=f"Celah {celah:g} cm"))
-            fig2.update_xaxes(title_text="Putaran Fan (rpm)")
-            fig2.update_yaxes(title_text="Daya Input Fan (W)")
-            render_chart(fig2, "Konsumsi Daya Fan terhadap Putaran", show_legend=True)
+        st.dataframe(df_sim, use_container_width=True, hide_index=True)
+        st.download_button(
+            "Unduh Data Simulasi (CSV)",
+            data=df_sim.to_csv(index=False).encode("utf-8-sig"),
+            file_name=f"Hasil Simulasi - {last_var}.csv",
+            mime="text/csv",
+        )
 
-    case "MF3 Fan Pitot":
-        rho_air = params["rho_air"]
-        list_kec_udara = []
-
-        for i in range(0, jumlah_baris, 1):
-            dp_pitot = max(float(calc.loc[i, "Beda Tekanan Pitot ΔP (kPa)"]), 0.0)
-            list_kec_udara.append(math.sqrt((2.0 * dp_pitot * 1000.0) / rho_air))
-
-        calc["Kecepatan Udara (m/s)"] = list_kec_udara
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Kecepatan Udara Maks", f"{max(list_kec_udara):.2f} m/s", border=True)
-        m2.metric("ΔP Pitot Maksimum", f"{calc['Beda Tekanan Pitot ΔP (kPa)'].max():.4f} kPa", border=True)
-        m3.metric("Tekanan Statis Maks", f"{calc['Tekanan Statis Ps4 (kPa)'].max():.4f} kPa", border=True)
-        m4.metric("Suhu Udara Rata-rata", f"{calc['Suhu Udara (°C)'].mean():.1f} °C", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        open_df = calc[calc["Kondisi Katup"].astype(str).str.lower() == "terbuka"]
-        plot_df = open_df if not open_df.empty else calc
-
-        with c1:
-            fig1 = go.Figure()
-            for rpm, grp in plot_df.groupby("Putaran Fan (rpm)"):
-                fig1.add_trace(go.Scatter(x=grp["Posisi Pitot Y (cm)"], y=grp["Kecepatan Udara (m/s)"], mode="lines+markers", name=f"{rpm:g} rpm"))
-            fig1.update_xaxes(title_text="Posisi Pitot Y (cm)")
-            fig1.update_yaxes(title_text="Kecepatan Udara (m/s)")
-            render_chart(fig1, "Profil Kecepatan Udara Melintang Saluran", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            for rpm, grp in plot_df.groupby("Putaran Fan (rpm)"):
-                fig2.add_trace(go.Scatter(x=grp["Posisi Pitot Y (cm)"], y=grp["Beda Tekanan Pitot ΔP (kPa)"], mode="lines+markers", name=f"{rpm:g} rpm"))
-            fig2.update_xaxes(title_text="Posisi Pitot Y (cm)")
-            fig2.update_yaxes(title_text="Beda Tekanan Pitot ΔP (kPa)")
-            render_chart(fig2, "Distribusi Tekanan Dinamis Pitot", show_legend=True)
-
-    case "MF4 Saluran Terbuka":
-        g = params["g"]
-        list_q_aktual, list_cd_bendung = [], []
-
-        for i in range(0, jumlah_baris, 1):
-            jenis = str(calc.loc[i, "Jenis Bendung"]).strip().lower()
-            vol = float(calc.loc[i, "Volume Tangki (L)"])
-            waktu = max(float(calc.loc[i, "Waktu Pengisian (s)"]), 1e-6)
-            h_air = max(float(calc.loc[i, "Tinggi Muka Air H (m)"]), 0.0)
-
-            q_ls = vol / waktu
-            q_m3s = q_ls / 1000.0
-
-            # [SELECTION - IF / ELSE 2 Kasus]: Rumus debit teoritis bendung Persegi vs Segitiga V
-            if "persegi" in jenis:
-                lebar_b = float(calc.loc[i, "Lebar Bendung B (m)"])
-                q_th = (2.0 / 3.0) * lebar_b * math.sqrt(2.0 * g) * (h_air ** 1.5)
-            else:
-                alfa_rad = math.radians(float(calc.loc[i, "Setengah Sudut α (°)"]))
-                q_th = (8.0 / 15.0) * math.tan(alfa_rad) * math.sqrt(2.0 * g) * (h_air ** 2.5)
-
-            cd_val = q_m3s / max(q_th, 1e-9)
-            list_q_aktual.append(q_ls)
-            list_cd_bendung.append(cd_val)
-
-        calc["Q Aktual (L/s)"] = list_q_aktual
-        calc["Cd Bendung"] = list_cd_bendung
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Debit Aktual Maks", f"{max(list_q_aktual):.3f} L/s", border=True)
-        m2.metric("Cd Bendung Rata-rata", f"{sum(list_cd_bendung) / len(list_cd_bendung):.3f}", border=True)
-        m3.metric("Tinggi Muka Air Maks", f"{calc['Tinggi Muka Air H (m)'].max() * 1000:.1f} mm", border=True)
-        m4.metric("Waktu Pengisian Tercepat", f"{calc['Waktu Pengisian (s)'].min():.2f} s", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            for jenis, grp in calc.groupby("Jenis Bendung"):
-                fig1.add_trace(go.Scatter(x=grp["Tinggi Muka Air H (m)"] * 1000, y=grp["Q Aktual (L/s)"], mode="lines+markers", name=jenis))
-            fig1.update_xaxes(title_text="Tinggi Muka Air H (mm)")
-            fig1.update_yaxes(title_text="Debit Aktual (L/s)")
-            render_chart(fig1, "Debit Aliran terhadap Tinggi Muka Air (H)", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            for jenis, grp in calc.groupby("Jenis Bendung"):
-                fig2.add_trace(go.Scatter(x=grp["Tinggi Muka Air H (m)"] * 1000, y=grp["Cd Bendung"], mode="lines+markers", name=jenis))
-            fig2.update_xaxes(title_text="Tinggi Muka Air H (mm)")
-            fig2.update_yaxes(title_text="Koefisien Debit Cd")
-            render_chart(fig2, "Koefisien Debit Bendung terhadap H", show_legend=True)
-
-    case "PP1 Konduksi":
-        dx = params["dx_mm"] / 1000.0
-        luas_batang = (math.pi / 4.0) * ((params["d_rod_mm"] / 1000.0) ** 2)
-        list_daya, list_dt, list_k = [], [], []
-
-        for i in range(0, jumlah_baris, 1):
-            v = float(calc.loc[i, "Tegangan Listrik (V)"])
-            a = float(calc.loc[i, "Arus Listrik (A)"])
-            t1 = float(calc.loc[i, "Suhu T1 (°C)"])
-            t2 = float(calc.loc[i, "Suhu T2 (°C)"])
-
-            daya = v * a
-            delta_t = max(t1 - t2, 0.1)
-            nilai_k = (daya * dx) / (luas_batang * delta_t)
-
-            list_daya.append(daya)
-            list_dt.append(delta_t)
-            list_k.append(nilai_k)
-
-        calc["Daya Heater (W)"] = list_daya
-        calc["Delta T (°C)"] = list_dt
-        calc["Konduktivitas k (W/m·K)"] = list_k
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Suhu T1 Maksimum", f"{calc['Suhu T1 (°C)'].max():.1f} °C", border=True)
-        m2.metric("Selisih Suhu ΔT Maks", f"{max(list_dt):.1f} °C", border=True)
-        m3.metric("Daya Heater Rata-rata", f"{sum(list_daya) / len(list_daya):.2f} W", border=True)
-        m4.metric("Konduktivitas Akhir (k)", f"{list_k[-1]:.2f} W/m·K", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            fig1.add_trace(go.Scatter(x=calc["Waktu (menit)"], y=calc["Suhu T1 (°C)"], mode="lines+markers", name="Suhu T1 (°C)"))
-            fig1.add_trace(go.Scatter(x=calc["Waktu (menit)"], y=calc["Suhu T2 (°C)"], mode="lines+markers", name="Suhu T2 (°C)"))
-            fig1.update_xaxes(title_text="Waktu (menit)")
-            fig1.update_yaxes(title_text="Suhu (°C)")
-            render_chart(fig1, "Profil Kenaikan Suhu Konduksi T1 & T2", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            fig2.add_trace(go.Scatter(x=calc["Waktu (menit)"], y=calc["Konduktivitas k (W/m·K)"], mode="lines+markers", name="Konduktivitas k"))
-            fig2.update_xaxes(title_text="Waktu (menit)")
-            fig2.update_yaxes(title_text="Konduktivitas Termal k (W/m·K)")
-            render_chart(fig2, "Konduktivitas Termal Tampak terhadap Waktu", show_legend=False)
-
-    case "PP2 Konveksi HE":
-        cp = params["cp_water"]
-        list_q_panas, list_q_dingin, list_efek = [], [], []
-
-        for i in range(0, jumlah_baris, 1):
-            m_hot = float(calc.loc[i, "Debit Fluida Panas (GPM)"]) * 0.06309
-            m_cold = float(calc.loc[i, "Debit Fluida Dingin (GPM)"]) * 0.06309
-            th1 = float(calc.loc[i, "Suhu Masuk Panas Th1 (°C)"])
-            th2 = float(calc.loc[i, "Suhu Keluar Panas Th2 (°C)"])
-            tc1 = float(calc.loc[i, "Suhu Masuk Dingin Tc1 (°C)"])
-            tc2 = float(calc.loc[i, "Suhu Keluar Dingin Tc2 (°C)"])
-
-            q_h = m_hot * cp * (th1 - th2)
-            q_c = m_cold * cp * (tc2 - tc1)
-            efek = (q_c / max(q_h, 1.0)) * 100.0
-
-            list_q_panas.append(q_h)
-            list_q_dingin.append(q_c)
-            list_efek.append(efek)
-
-        calc["Q Panas (W)"] = list_q_panas
-        calc["Q Dingin (W)"] = list_q_dingin
-        calc["Efektivitas (%)"] = list_efek
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Laju Kalor Panas Rata-rata", f"{sum(list_q_panas) / len(list_q_panas):.1f} W", border=True)
-        m2.metric("Laju Kalor Dingin Rata-rata", f"{sum(list_q_dingin) / len(list_q_dingin):.1f} W", border=True)
-        m3.metric("Efektivitas Termal", f"{sum(list_efek) / len(list_efek):.1f} %", border=True)
-        m4.metric("Beda Suhu Masuk Maks", f"{(calc['Suhu Masuk Panas Th1 (°C)'] - calc['Suhu Masuk Dingin Tc1 (°C)']).max():.1f} °C", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Masuk Panas Th1 (°C)"], mode="lines+markers", name="Th1 Masuk"))
-            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Keluar Panas Th2 (°C)"], mode="lines+markers", name="Th2 Keluar"))
-            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Keluar Dingin Tc2 (°C)"], mode="lines+markers", name="Tc2 Keluar"))
-            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Masuk Dingin Tc1 (°C)"], mode="lines+markers", name="Tc1 Masuk"))
-            fig1.update_xaxes(title_text="Pengamatan ke-")
-            fig1.update_yaxes(title_text="Suhu (°C)")
-            render_chart(fig1, "Distribusi Suhu Fluida Panas & Dingin", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            fig2.add_trace(go.Scatter(x=calc["No"], y=calc["Q Panas (W)"], mode="lines+markers", name="Q Lepas (Panas)"))
-            fig2.add_trace(go.Scatter(x=calc["No"], y=calc["Q Dingin (W)"], mode="lines+markers", name="Q Serap (Dingin)"))
-            fig2.update_xaxes(title_text="Pengamatan ke-")
-            fig2.update_yaxes(title_text="Laju Perpindahan Kalor (W)")
-            render_chart(fig2, "Perbandingan Laju Kalor Panas vs Dingin", show_legend=True)
-
-    case "PP3 Radiasi Intensitas":
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Intensitas Radiasi Maks", f"{calc['Intensitas Radiasi (W/m²)'].max():.1f} W/m²", border=True)
-        m2.metric("Intensitas Radiasi Min", f"{calc['Intensitas Radiasi (W/m²)'].min():.1f} W/m²", border=True)
-        m3.metric("Suhu Lingkungan Maks", f"{calc['Suhu Lingkungan (°C)'].max():.1f} °C", border=True)
-        m4.metric("Jumlah Titik Lokasi", f"{calc['Titik Lokasi'].nunique()} Titik", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            for lokasi, grp in calc.groupby("Titik Lokasi"):
-                fig1.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Intensitas Radiasi (W/m²)"], mode="lines+markers", name=lokasi))
-            fig1.update_xaxes(title_text="Waktu Pengamatan")
-            fig1.update_yaxes(title_text="Intensitas Radiasi (W/m²)")
-            render_chart(fig1, "Intensitas Radiasi Surya per Titik Lokasi", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            for lokasi, grp in calc.groupby("Titik Lokasi"):
-                fig2.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Suhu Lingkungan (°C)"], mode="lines+markers", name=lokasi))
-            fig2.update_xaxes(title_text="Waktu Pengamatan")
-            fig2.update_yaxes(title_text="Suhu Lingkungan (°C)")
-            render_chart(fig2, "Perubahan Suhu Lingkungan per Lokasi", show_legend=True)
-
-    case "PP3 Radiasi Benda Hitam":
-        list_kenaikan = []
-        for i in range(0, jumlah_baris, 1):
-            t_benda = float(calc.loc[i, "Suhu Benda (°C)"])
-            t_lingk = float(calc.loc[i, "Suhu Lingkungan (°C)"])
-            list_kenaikan.append(t_benda - t_lingk)
-
-        calc["Kenaikan Suhu (°C)"] = list_kenaikan
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Suhu Benda Tertinggi", f"{calc['Suhu Benda (°C)'].max():.1f} °C", border=True)
-        m2.metric("Kenaikan Suhu Maks", f"{max(list_kenaikan):.1f} °C", border=True)
-        m3.metric("Radiasi Rata-rata", f"{calc['Intensitas Radiasi (W/m²)'].mean():.1f} W/m²", border=True)
-        m4.metric("Jumlah Spesimen", f"{calc['Nama Benda'].nunique()} Pelat", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            for benda, grp in calc.groupby("Nama Benda"):
-                fig1.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Suhu Benda (°C)"], mode="lines+markers", name=benda))
-            fig1.update_xaxes(title_text="Waktu Pengamatan")
-            fig1.update_yaxes(title_text="Suhu Permukaan Benda (°C)")
-            render_chart(fig1, "Kenaikan Suhu Spesimen Benda Hitam", show_legend=True)
-
-        with c2:
-            fig2 = go.Figure()
-            for benda, grp in calc.groupby("Nama Benda"):
-                fig2.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Kenaikan Suhu (°C)"], mode="lines+markers", name=benda))
-            fig2.update_xaxes(title_text="Waktu Pengamatan")
-            fig2.update_yaxes(title_text="Selisih Suhu ΔT (°C)")
-            render_chart(fig2, "Gradien Suhu Benda terhadap Lingkungan", show_legend=True)
-
-    case "PP3 Radiasi Solar PV":
-        area_pv = params["area_pv"]
-        list_daya_pv, list_eff_pv = [], []
-
-        for i in range(0, jumlah_baris, 1):
-            v_out = float(calc.loc[i, "Tegangan Output (V)"])
-            i_out = float(calc.loc[i, "Arus Output (A)"])
-            irad = max(float(calc.loc[i, "Iradiasi Surya (W/m²)"]), 1e-6)
-
-            daya_pv = v_out * i_out
-            eff_pv = (daya_pv / (irad * area_pv)) * 100.0
-
-            list_daya_pv.append(daya_pv)
-            list_eff_pv.append(eff_pv)
-
-        calc["Daya Output (W)"] = list_daya_pv
-        calc["Efisiensi PV (%)"] = list_eff_pv
-
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Daya Output Maks", f"{max(list_daya_pv):.2f} W", border=True)
-        m2.metric("Efisiensi PV Rata-rata", f"{sum(list_eff_pv) / len(list_eff_pv):.2f} %", border=True)
-        m3.metric("Iradiasi Surya Maks", f"{calc['Iradiasi Surya (W/m²)'].max():.1f} W/m²", border=True)
-        m4.metric("Suhu Panel Maks", f"{calc['Suhu Panel (°C)'].max():.1f} °C", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            fig1.add_trace(go.Scatter(x=calc["Waktu Pengamatan"], y=calc["Daya Output (W)"], mode="lines+markers", name="Daya Output (W)"))
-            fig1.update_xaxes(title_text="Waktu Pengamatan")
-            fig1.update_yaxes(title_text="Daya Listrik Output (W)")
-            render_chart(fig1, "Daya Listrik Panel Surya terhadap Waktu", show_legend=False)
-
-        with c2:
-            fig2 = go.Figure()
-            fig2.add_trace(go.Scatter(x=calc["Iradiasi Surya (W/m²)"], y=calc["Efisiensi PV (%)"], mode="lines+markers", name="Efisiensi PV (%)"))
-            fig2.update_xaxes(title_text="Iradiasi Surya (W/m²)")
-            fig2.update_yaxes(title_text="Efisiensi Konversi (%)")
-            render_chart(fig2, "Efisiensi Panel Surya terhadap Iradiasi", show_legend=False)
-
-    # [SELECTION - DEFAULT CASE]: Cabang default pada struktur case
-    case _:
-        m1, m2, m3, m4 = st.columns(4)
-        m1.metric("Suhu Rata-rata", f"{calc['Suhu (°C)'].mean():.2f} °C", border=True)
-        m2.metric("Tekanan Rata-rata", f"{calc['Tekanan (Pa)'].mean():,.1f} Pa", border=True)
-        m3.metric("Tegangan Rata-rata", f"{calc['Tegangan Listrik (V)'].mean():.2f} V", border=True)
-        m4.metric("Daya Maksimum", f"{calc['Daya Listrik (W)'].max():.2f} W", border=True)
-
-        c1, c2 = st.columns(2, gap="medium")
-        with c1:
-            fig1 = go.Figure()
-            fig1.add_trace(go.Scatter(x=calc["Waktu Aktual"], y=calc["Suhu (°C)"], mode="lines+markers", name="Suhu (°C)"))
-            fig1.update_xaxes(title_text="Waktu Aktual")
-            fig1.update_yaxes(title_text="Suhu (°C)")
-            render_chart(fig1, "Tren Pembacaan Suhu Sensor", show_legend=False)
-
-        with c2:
-            fig2 = go.Figure()
-            fig2.add_trace(go.Scatter(x=calc["Waktu Aktual"], y=calc["Daya Listrik (W)"], mode="lines+markers", name="Daya (W)"))
-            fig2.update_xaxes(title_text="Waktu Aktual")
-            fig2.update_yaxes(title_text="Daya Listrik (W)")
-            render_chart(fig2, "Tren Daya Listrik Terukur", show_legend=False)
+st.markdown("---")
+st.markdown(
+    """
+    <div class="lab-footer">
+        <div>Smart Measurement System · Laboratorium Teknik</div>
+        <div>Disusun oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
