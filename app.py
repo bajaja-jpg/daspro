@@ -1,4 +1,5 @@
 from urllib.parse import quote
+import re
 import numpy as np
 import pandas as pd
 import plotly.graph_objects as go
@@ -60,7 +61,6 @@ st.markdown(
 # ==============================================================================
 # 2. KONFIGURASI GOOGLE SPREADSHEET & DATASET STANDAR PRAKTIKUM
 # ==============================================================================
-# Ganti dengan ID Google Spreadsheet Anda atau simpan di .streamlit/secrets.toml
 SPREADSHEET_ID = st.secrets.get("SPREADSHEET_ID", "MASUKKAN_ID_GOOGLE_SPREADSHEET_ANDA")
 SPREADSHEET_URL = f"https://docs.google.com/spreadsheets/d/{SPREADSHEET_ID}/edit"
 
@@ -109,7 +109,7 @@ DEFAULT_DATASETS = {
     "MF3 Fan Venturi": pd.DataFrame(
         {
             "No": range(1, 16),
-            "Suhu Udara (°C)": [27.2]*3 + [27.4]*3 + [27.6]*3 + [27.8]*3 + [28.0]*3,
+            "Suhu Udara (°C)": [27.2] * 3 + [27.4] * 3 + [27.6] * 3 + [27.8] * 3 + [28.0] * 3,
             "Beda Tekanan Statis ΔP (kPa)": [
                 0.0248, 0.0203, 0.0160, 0.0965, 0.0816, 0.0648,
                 0.2236, 0.1795, 0.1424, 0.3874, 0.3211, 0.2554,
@@ -120,8 +120,8 @@ DEFAULT_DATASETS = {
                 0.0164, 0.0708, 0.1409, 0.0289, 0.1297, 0.2529,
                 0.0447, 0.1966, 0.4029,
             ],
-            "Putaran Fan (rpm)": [500]*3 + [1000]*3 + [1500]*3 + [2000]*3 + [2500]*3,
-            "Tegangan Listrik (V)": [80.0]*3 + [115.0]*3 + [150.0]*3 + [185.0]*3 + [220.0]*3,
+            "Putaran Fan (rpm)": [500] * 3 + [1000] * 3 + [1500] * 3 + [2000] * 3 + [2500] * 3,
+            "Tegangan Listrik (V)": [80.0] * 3 + [115.0] * 3 + [150.0] * 3 + [185.0] * 3 + [220.0] * 3,
             "Arus Listrik (A)": [
                 0.67, 0.75, 0.83, 1.04, 1.12, 1.20,
                 1.55, 1.63, 1.71, 2.17, 2.25, 2.33,
@@ -133,17 +133,17 @@ DEFAULT_DATASETS = {
     "MF3 Fan Pitot": pd.DataFrame(
         {
             "No": range(1, 20),
-            "Suhu Udara (°C)": [27.3]*6 + [27.6]*6 + [27.9]*7,
-            "Tekanan Statis Ps4 (kPa)": [0.0163]*6 + [0.1462]*6 + [0.4062]*6 + [0.2925],
+            "Suhu Udara (°C)": [27.3] * 6 + [27.6] * 6 + [27.9] * 7,
+            "Tekanan Statis Ps4 (kPa)": [0.0163] * 6 + [0.1462] * 6 + [0.4062] * 6 + [0.2925],
             "Beda Tekanan Pitot ΔP (kPa)": [
                 0.0073, 0.0073, 0.0066, 0.0058, 0.0046, 0.0029,
                 0.0678, 0.0621, 0.0603, 0.0520, 0.0399, 0.0264,
                 0.1875, 0.1754, 0.1658, 0.1447, 0.1158, 0.0757,
                 0.2513,
             ],
-            "Putaran Fan (rpm)": [500]*6 + [1500]*6 + [2500]*7,
-            "Tegangan Listrik (V)": [80.8]*6 + [150.4]*6 + [220.0]*7,
-            "Arus Listrik (A)": [0.67]*6 + [1.58]*6 + [2.98]*7,
+            "Putaran Fan (rpm)": [500] * 6 + [1500] * 6 + [2500] * 7,
+            "Tegangan Listrik (V)": [80.8] * 6 + [150.4] * 6 + [220.0] * 7,
+            "Arus Listrik (A)": [0.67] * 6 + [1.58] * 6 + [2.98] * 7,
             "Posisi Pitot Y (cm)": [0, 1, 2, 3, 4, 5] * 3 + [0],
             "Kondisi Katup": ["Terbuka"] * 18 + ["No Valve"],
         }
@@ -191,7 +191,7 @@ DEFAULT_DATASETS = {
                 "Titik 3 (Halaman Parkir)", "Titik 4 (Koridor Semi-Terbuka)",
                 "Titik 5 (Bawah Pohon)", "Titik 6 (Teras Lab)",
             ] * 3,
-            "Waktu Pengamatan": ["10:00"]*6 + ["10:05"]*6 + ["10:10"]*6,
+            "Waktu Pengamatan": ["10:00"] * 6 + ["10:05"] * 6 + ["10:10"] * 6,
             "Intensitas Radiasi (W/m²)": [
                 850.1, 904.4, 824.2, 412.4, 247.0, 532.8,
                 876.1, 939.7, 842.8, 414.5, 266.1, 547.0,
@@ -211,14 +211,14 @@ DEFAULT_DATASETS = {
                 "Pelat Besi Hitam", "Pelat Aluminium Hitam",
                 "Pelat Tembaga Hitam", "Pelat Akrilik Hitam", "Pelat Kayu Hitam",
             ] * 3,
-            "Waktu Pengamatan": ["0 menit"]*5 + ["10 menit"]*5 + ["20 menit"]*5,
-            "Intensitas Radiasi (W/m²)": [840.0]*5 + [865.0]*5 + [890.0]*5,
+            "Waktu Pengamatan": ["0 menit"] * 5 + ["10 menit"] * 5 + ["20 menit"] * 5,
+            "Intensitas Radiasi (W/m²)": [840.0] * 5 + [865.0] * 5 + [890.0] * 5,
             "Suhu Benda (°C)": [
                 30.0, 30.0, 30.2, 30.3, 30.3,
                 37.5, 38.5, 39.3, 36.0, 35.8,
                 41.3, 42.8, 43.5, 39.5, 37.9,
             ],
-            "Suhu Lingkungan (°C)": [30.2]*5 + [30.6]*5 + [31.0]*5,
+            "Suhu Lingkungan (°C)": [30.2] * 5 + [30.6] * 5 + [31.0] * 5,
         }
     ),
     "PP3 Radiasi Solar PV": pd.DataFrame(
@@ -278,38 +278,115 @@ MODULES = {
 }
 
 # ==============================================================================
-# 3. FUNGSI HELPER (LOADER DATA & RENDER CHART ANTI-OVERLAP)
+# 3. FUNGSI HELPER (PARSER DESIMAL EXCEL INDONESIA, LOADER & CHART)
 # ==============================================================================
-def clean_numeric_columns(df: pd.DataFrame) -> pd.DataFrame:
+def parse_flexible_number(val):
+    """Mengonversi teks angka format Excel Indonesia (koma) maupun US (titik) menjadi float."""
+    if val is None or (isinstance(val, float) and np.isnan(val)):
+        return np.nan
+    if isinstance(val, (int, float, np.number)):
+        return float(val)
+
+    s = str(val).replace("\xa0", "").strip()
+    if s == "" or s in {"-", "None", "nan", "NaN", "NULL", "null"}:
+        return np.nan
+
+    # Cek format notasi ilmiah (misal: 4,55E-04 atau 4.55e-4)
+    if re.match(r"^[+-]?\d+([.,]\d+)?[eE][+-]?\d+$", s):
+        try:
+            return float(s.replace(",", "."))
+        except ValueError:
+            return np.nan
+
+    # Bersihkan karakter selain angka, tanda minus/plus, koma, dan titik
+    s_clean = re.sub(r"[^\d.,+-]", "", s)
+    if not s_clean or s_clean in {"+", "-", ".", ","}:
+        return np.nan
+
+    has_comma = "," in s_clean
+    has_dot = "." in s_clean
+
+    if has_comma and has_dot:
+        # Pemisah desimal adalah karakter terakhir yang muncul (misal 1.250,75 vs 1,250.75)
+        if s_clean.rfind(",") > s_clean.rfind("."):
+            s_clean = s_clean.replace(".", "").replace(",", ".")
+        else:
+            s_clean = s_clean.replace(",", "")
+    elif has_comma:
+        # Jika hanya ada 1 koma (misal 26,5 atau 0,000455), perlakukan sebagai desimal
+        if s_clean.count(",") > 1:
+            s_clean = s_clean.replace(",", "")
+        else:
+            s_clean = s_clean.replace(",", ".")
+    elif has_dot:
+        # Jika hanya ada >1 titik (misal 1.200.000), perlakukan sebagai pemisah ribuan
+        if s_clean.count(".") > 1:
+            s_clean = s_clean.replace(".", "")
+
+    try:
+        return float(s_clean)
+    except ValueError:
+        return np.nan
+
+
+def format_for_editor(df: pd.DataFrame) -> pd.DataFrame:
+    """Mengubah kolom angka menjadi teks presisi penuh agar paste koma dari Excel tidak terpotong."""
+    editor_df = df.copy()
+    for col in editor_df.columns:
+        if pd.api.types.is_numeric_dtype(editor_df[col]):
+            def _fmt(x):
+                if pd.isna(x):
+                    return ""
+                if float(x).is_integer():
+                    return str(int(x))
+                return f"{float(x):.10f}".rstrip("0").rstrip(".")
+
+            editor_df[col] = editor_df[col].apply(_fmt)
+        else:
+            editor_df[col] = editor_df[col].fillna("").astype(str)
+    return editor_df
+
+
+def clean_numeric_columns(df: pd.DataFrame, numeric_cols: list[str] | None = None) -> pd.DataFrame:
+    """Membersihkan dan mengonversi kolom angka hasil input/paste/upload menjadi numerik valid."""
     df_clean = df.copy()
-    for col in df_clean.columns:
-        if df_clean[col].dtype == object:
-            sample = df_clean[col].dropna().astype(str)
-            if not sample.empty and sample.str.match(r"^-?\d[\d\.,]*$").all():
-                converted = (
-                    sample.str.replace(".", "", regex=False)
-                    .str.replace(",", ".", regex=False)
-                )
-                try:
-                    df_clean[col] = pd.to_numeric(
-                        df_clean[col]
-                        .astype(str)
-                        .str.replace(".", "", regex=False)
-                        .str.replace(",", ".", regex=False)
-                    )
-                except ValueError:
-                    pass
+
+    # Hapus baris yang seluruh sel datanya kosong (kecuali kolom No)
+    data_cols = [c for c in df_clean.columns if c != "No"]
+    if data_cols:
+        is_empty_row = df_clean[data_cols].apply(
+            lambda col: col.fillna("").astype(str).str.strip().eq("")
+        ).all(axis=1)
+        df_clean = df_clean.loc[~is_empty_row].reset_index(drop=True)
+
+    target_cols = numeric_cols if numeric_cols is not None else list(df_clean.columns)
+    for col in target_cols:
+        if col not in df_clean.columns:
+            continue
+        if numeric_cols is not None:
+            parsed = df_clean[col].apply(parse_flexible_number)
+            df_clean[col] = parsed.fillna(0.0)
+        else:
+            if df_clean[col].dtype == object:
+                non_empty = df_clean[col].dropna().astype(str).str.strip()
+                non_empty = non_empty[non_empty != ""]
+                if not non_empty.empty and non_empty.str.match(r"^[+-]?\d[\d.,eE+-]*$").all():
+                    df_clean[col] = df_clean[col].apply(parse_flexible_number).fillna(0.0)
+
+    if "No" in df_clean.columns:
+        df_clean["No"] = range(1, len(df_clean) + 1)
+
     return df_clean
 
 
 @st.cache_data(ttl=60)
-def load_gsheet_tab(sheet_id: str, tab_name: str) -> pd.DataFrame:
+def load_gsheet_tab(sheet_id: str, tab_name: str, numeric_cols: list[str]) -> pd.DataFrame:
     url = (
         f"https://docs.google.com/spreadsheets/d/{sheet_id}"
         f"/gviz/tq?tqx=out:csv&sheet={quote(tab_name)}"
     )
-    df = pd.read_csv(url)
-    return clean_numeric_columns(df)
+    df = pd.read_csv(url, dtype=str)
+    return clean_numeric_columns(df, numeric_cols=numeric_cols)
 
 
 def render_chart(fig: go.Figure, title: str, show_legend: bool = True, height: int = 360):
@@ -394,6 +471,7 @@ source_mode = st.radio(
 )
 
 base_df = DEFAULT_DATASETS[active_tab].copy()
+numeric_columns = [c for c in base_df.columns if pd.api.types.is_numeric_dtype(base_df[c])]
 
 if source_mode == "Data Standar Praktikum":
     df = base_df
@@ -405,7 +483,7 @@ elif source_mode == "Google Spreadsheet (Online)":
         df = base_df
     else:
         try:
-            df = load_gsheet_tab(SPREADSHEET_ID, active_tab)
+            df = load_gsheet_tab(SPREADSHEET_ID, active_tab, numeric_columns)
             st.caption(f"Berhasil memuat **{len(df)} baris** secara langsung dari tab **{active_tab}**.")
         except Exception as exc:
             st.error(f"Gagal membaca Google Spreadsheet ({exc}). Menggunakan dataset standar.")
@@ -415,17 +493,53 @@ elif source_mode == "Unggah File CSV / Excel":
     uploaded = st.file_uploader("Unggah file pengukuran (.csv atau .xlsx)", type=["csv", "xlsx"])
     if uploaded is not None:
         if uploaded.name.endswith(".csv"):
-            df = clean_numeric_columns(pd.read_csv(uploaded))
+            raw_up = pd.read_csv(uploaded, dtype=str)
         else:
-            df = clean_numeric_columns(pd.read_excel(uploaded))
+            raw_up = pd.read_excel(uploaded, dtype=str)
+        df = clean_numeric_columns(raw_up, numeric_cols=numeric_columns)
         st.caption(f"Menampilkan data dari file **{uploaded.name}** ({len(df)} baris).")
     else:
         df = base_df
         st.caption(f"Belum ada file diunggah — menampilkan dataset standar **{active_tab}** ({len(df)} baris).")
 
-else:  # Edit Tabel Langsung
-    df = st.data_editor(base_df, num_rows="dynamic", use_container_width=True)
-    st.caption(f"Mode edit interaktif aktif untuk lembar kerja **{active_tab}** ({len(df)} baris).")
+else:  # Edit Tabel Langsung (Mendukung Paste Langsung dari Excel dengan Koma)
+    seed_key = f"editor_seed_{active_tab}"
+    ver_key = f"editor_ver_{active_tab}"
+
+    if seed_key not in st.session_state:
+        st.session_state[seed_key] = format_for_editor(base_df)
+    if ver_key not in st.session_state:
+        st.session_state[ver_key] = 0
+
+    btn_col1, btn_col2, info_col = st.columns([1.3, 1.3, 4.4])
+    with btn_col1:
+        if st.button("Kosongkan Tabel", use_container_width=True, help="Hapus data contoh agar siap paste baru dari Excel"):
+            empty_row = {col: ("1" if col == "No" else "") for col in base_df.columns}
+            st.session_state[seed_key] = pd.DataFrame([empty_row])
+            st.session_state[ver_key] += 1
+            st.rerun()
+    with btn_col2:
+        if st.button("Reset Data Standar", use_container_width=True, help="Kembalikan dataset standar praktikum"):
+            st.session_state[seed_key] = format_for_editor(base_df)
+            st.session_state[ver_key] += 1
+            st.rerun()
+    with info_col:
+        st.caption("Tip: Klik sel pertama di tabel lalu tekan **Ctrl+V** untuk menempelkan data dari Excel (desimal koma `,` dan titik `.` otomatis terbaca).")
+
+    edited_raw = st.data_editor(
+        st.session_state[seed_key],
+        key=f"data_editor_{active_tab}_{st.session_state[ver_key]}",
+        num_rows="dynamic",
+        use_container_width=True,
+        hide_index=True,
+    )
+
+    df = clean_numeric_columns(edited_raw, numeric_cols=numeric_columns)
+    if df.empty:
+        df = base_df.iloc[:1].copy()
+        st.warning("Tabel masih kosong. Silakan isi atau tempel data dari Excel.")
+    else:
+        st.caption(f"Data aktif: **{len(df)} baris** siap dihitung (format desimal koma `,` otomatis dikonversi).")
 
 if source_mode != "Edit Tabel Langsung":
     with st.expander("Lihat Tabel Data Mentah", expanded=False):
@@ -452,7 +566,6 @@ if active_tab == "MF1 Venturi":
     calc["Q_teoritis_Ls"] = calc["Q_teoritis_m3s"] * 1000.0
     calc["Cd"] = calc["Debit Orifice (m³/s)"] / calc["Q_teoritis_m3s"]
 
-    # Viskositas kinematik air terhadap suhu (°C)
     nu = 1.79e-6 / (1.0 + 0.03368 * calc["Suhu Air (°C)"] + 0.000221 * (calc["Suhu Air (°C)"] ** 2))
     v_throat = calc["Debit Orifice (m³/s)"] / a2
     calc["Re"] = (v_throat * d2) / nu
@@ -508,9 +621,11 @@ elif active_tab == "MF2 Rugi Pipa Material":
     rho, g = params["rho"], params["g"]
     calc = df.copy()
     calc["Head Loss (m)"] = ((calc["Tekanan Masuk P1 (bar)"] - calc["Tekanan Keluar P2 (bar)"]) * 1e5) / (rho * g)
-    area = (np.pi / 4.0) * (calc["Diameter Dalam (m)"] ** 2)
-    vel = calc["Debit Aliran (m³/s)"] / area
-    calc["Faktor Gesekan f"] = (2 * g * calc["Diameter Dalam (m)"] * calc["Head Loss (m)"]) / (calc["Panjang Pipa (m)"] * (vel ** 2))
+    area = (np.pi / 4.0) * (calc["Diameter Dalam (m)"].clip(lower=1e-6) ** 2)
+    vel = (calc["Debit Aliran (m³/s)"] / area).clip(lower=1e-6)
+    calc["Faktor Gesekan f"] = (2 * g * calc["Diameter Dalam (m)"] * calc["Head Loss (m)"]) / (
+        calc["Panjang Pipa (m)"].clip(lower=1e-6) * (vel ** 2)
+    )
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Head Loss Maksimum", f"{calc['Head Loss (m)'].max():.3f} m", border=True)
@@ -544,7 +659,7 @@ elif active_tab == "MF2 Rugi Pipa Katup":
     m1.metric("Head Loss Katup Maks", f"{calc['Head Loss Katup (m)'].max():.3f} m", border=True)
     m2.metric("Head Loss Katup Min", f"{calc['Head Loss Katup (m)'].min():.3f} m", border=True)
     m3.metric("Debit Maksimum", f"{calc['Debit Aliran (m³/s)'].max()*1000:.2f} L/s", border=True)
-    m4.metric("Rentang Bukaan", f"{calc['Bukaan Katup (°)'].min()}° – {calc['Bukaan Katup (°)'].max()}°", border=True)
+    m4.metric("Rentang Bukaan", f"{calc['Bukaan Katup (°)'].min():.0f}° – {calc['Bukaan Katup (°)'].max():.0f}°", border=True)
 
     c1, c2 = st.columns(2, gap="medium")
     with c1:
@@ -571,13 +686,13 @@ elif active_tab == "MF3 Fan Venturi":
     m1.metric("Tekanan Statis Maks", f"{calc['Beda Tekanan Statis ΔP (kPa)'].max():.4f} kPa", border=True)
     m2.metric("Tekanan Venturi Maks", f"{calc['Beda Tekanan Venturi ΔP (kPa)'].max():.4f} kPa", border=True)
     m3.metric("Daya Motor Maks", f"{calc['Daya Listrik (W)'].max():.1f} W", border=True)
-    m4.metric("Putaran Maksimum", f"{calc['Putaran Fan (rpm)'].max():,} rpm", border=True)
+    m4.metric("Putaran Maksimum", f"{calc['Putaran Fan (rpm)'].max():,.0f} rpm", border=True)
 
     c1, c2 = st.columns(2, gap="medium")
     with c1:
         fig1 = go.Figure()
         for celah, grp in calc.groupby("Celah Keluaran (cm)"):
-            fig1.add_trace(go.Scatter(x=grp["Putaran Fan (rpm)"], y=grp["Beda Tekanan Statis ΔP (kPa)"], mode="lines+markers", name=f"Celah {celah} cm"))
+            fig1.add_trace(go.Scatter(x=grp["Putaran Fan (rpm)"], y=grp["Beda Tekanan Statis ΔP (kPa)"], mode="lines+markers", name=f"Celah {celah:g} cm"))
         fig1.update_xaxes(title_text="Putaran Fan (rpm)")
         fig1.update_yaxes(title_text="Beda Tekanan Statis ΔP (kPa)")
         render_chart(fig1, "Tekanan Statis Fan terhadap Putaran", show_legend=True)
@@ -585,7 +700,7 @@ elif active_tab == "MF3 Fan Venturi":
     with c2:
         fig2 = go.Figure()
         for celah, grp in calc.groupby("Celah Keluaran (cm)"):
-            fig2.add_trace(go.Scatter(x=grp["Putaran Fan (rpm)"], y=grp["Daya Listrik (W)"], mode="lines+markers", name=f"Celah {celah} cm"))
+            fig2.add_trace(go.Scatter(x=grp["Putaran Fan (rpm)"], y=grp["Daya Listrik (W)"], mode="lines+markers", name=f"Celah {celah:g} cm"))
         fig2.update_xaxes(title_text="Putaran Fan (rpm)")
         fig2.update_yaxes(title_text="Daya Input Fan (W)")
         render_chart(fig2, "Konsumsi Daya Fan terhadap Putaran", show_legend=True)
@@ -593,7 +708,7 @@ elif active_tab == "MF3 Fan Venturi":
 elif active_tab == "MF3 Fan Pitot":
     rho_air = params["rho_air"]
     calc = df.copy()
-    calc["Kecepatan Udara (m/s)"] = np.sqrt((2.0 * calc["Beda Tekanan Pitot ΔP (kPa)"] * 1000.0) / rho_air)
+    calc["Kecepatan Udara (m/s)"] = np.sqrt((2.0 * calc["Beda Tekanan Pitot ΔP (kPa)"].clip(lower=0.0) * 1000.0) / rho_air)
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Kecepatan Udara Maks", f"{calc['Kecepatan Udara (m/s)'].max():.2f} m/s", border=True)
@@ -602,19 +717,21 @@ elif active_tab == "MF3 Fan Pitot":
     m4.metric("Suhu Udara Rata-rata", f"{calc['Suhu Udara (°C)'].mean():.1f} °C", border=True)
 
     c1, c2 = st.columns(2, gap="medium")
+    open_df = calc[calc["Kondisi Katup"].astype(str).str.lower() == "terbuka"]
+    plot_df = open_df if not open_df.empty else calc
+
     with c1:
         fig1 = go.Figure()
-        open_df = calc[calc["Kondisi Katup"] == "Terbuka"]
-        for rpm, grp in open_df.groupby("Putaran Fan (rpm)"):
-            fig1.add_trace(go.Scatter(x=grp["Posisi Pitot Y (cm)"], y=grp["Kecepatan Udara (m/s)"], mode="lines+markers", name=f"{rpm} rpm"))
+        for rpm, grp in plot_df.groupby("Putaran Fan (rpm)"):
+            fig1.add_trace(go.Scatter(x=grp["Posisi Pitot Y (cm)"], y=grp["Kecepatan Udara (m/s)"], mode="lines+markers", name=f"{rpm:g} rpm"))
         fig1.update_xaxes(title_text="Posisi Pitot Y (cm)")
         fig1.update_yaxes(title_text="Kecepatan Udara (m/s)")
         render_chart(fig1, "Profil Kecepatan Udara Melintang Saluran", show_legend=True)
 
     with c2:
         fig2 = go.Figure()
-        for rpm, grp in open_df.groupby("Putaran Fan (rpm)"):
-            fig2.add_trace(go.Scatter(x=grp["Posisi Pitot Y (cm)"], y=grp["Beda Tekanan Pitot ΔP (kPa)"], mode="lines+markers", name=f"{rpm} rpm"))
+        for rpm, grp in plot_df.groupby("Putaran Fan (rpm)"):
+            fig2.add_trace(go.Scatter(x=grp["Posisi Pitot Y (cm)"], y=grp["Beda Tekanan Pitot ΔP (kPa)"], mode="lines+markers", name=f"{rpm:g} rpm"))
         fig2.update_xaxes(title_text="Posisi Pitot Y (cm)")
         fig2.update_yaxes(title_text="Beda Tekanan Pitot ΔP (kPa)")
         render_chart(fig2, "Distribusi Tekanan Dinamis Pitot", show_legend=True)
@@ -622,12 +739,12 @@ elif active_tab == "MF3 Fan Pitot":
 elif active_tab == "MF4 Saluran Terbuka":
     g = params["g"]
     calc = df.copy()
-    calc["Q Aktual (L/s)"] = calc["Volume Tangki (L)"] / calc["Waktu Pengisian (s)"]
+    calc["Q Aktual (L/s)"] = calc["Volume Tangki (L)"] / calc["Waktu Pengisian (s)"].clip(lower=1e-6)
     q_m3s = calc["Q Aktual (L/s)"] / 1000.0
-    h = calc["Tinggi Muka Air H (m)"]
+    h = calc["Tinggi Muka Air H (m)"].clip(lower=0.0)
 
     q_th = np.where(
-        calc["Jenis Bendung"] == "Persegi",
+        calc["Jenis Bendung"].astype(str).str.contains("Persegi", case=False, na=False),
         (2.0 / 3.0) * calc["Lebar Bendung B (m)"] * np.sqrt(2.0 * g) * (h ** 1.5),
         (8.0 / 15.0) * np.tan(np.radians(calc["Setengah Sudut α (°)"])) * np.sqrt(2.0 * g) * (h ** 2.5),
     )
@@ -667,7 +784,7 @@ elif active_tab == "PP1 Konduksi":
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Suhu T1 Maksimum", f"{calc['Suhu T1 (°C)'].max():.1f} °C", border=True)
     m2.metric("Selisih Suhu ΔT Maks", f"{calc['Delta T (°C)'].max():.1f} °C", border=True)
-    m3.metric("Daya Heater Rata-rata", f"{calc['Daya Listrik (W)' if 'Daya Listrik (W)' in calc else 'Daya Heater (W)'].mean():.2f} W", border=True)
+    m3.metric("Daya Heater Rata-rata", f"{calc['Daya Heater (W)'].mean():.2f} W", border=True)
     m4.metric("Konduktivitas Akhir (k)", f"{calc['Konduktivitas k (W/m·K)'].iloc[-1]:.2f} W/m·K", border=True)
 
     c1, c2 = st.columns(2, gap="medium")
@@ -775,7 +892,7 @@ elif active_tab == "PP3 Radiasi Solar PV":
     area_pv = params["area_pv"]
     calc = df.copy()
     calc["Daya Output (W)"] = calc["Tegangan Output (V)"] * calc["Arus Output (A)"]
-    calc["Efisiensi PV (%)"] = (calc["Daya Output (W)"] / (calc["Iradiasi Surya (W/m²)"] * area_pv)) * 100.0
+    calc["Efisiensi PV (%)"] = (calc["Daya Output (W)"] / (calc["Iradiasi Surya (W/m²)"].clip(lower=1e-6) * area_pv)) * 100.0
 
     m1, m2, m3, m4 = st.columns(4)
     m1.metric("Daya Output Maks", f"{calc['Daya Output (W)'].max():.2f} W", border=True)
