@@ -7,6 +7,7 @@ import streamlit as st
 
 # ==============================================================================
 # 1. KONFIGURASI HALAMAN & STYLING CSS (MERAPIKAN SPACING & MENCEGAH OVERLAP)
+# 1. KONFIGURASI HALAMAN & VISUAL SYSTEM
 # ==============================================================================
 st.set_page_config(
     page_title="Smart Measurement System",
@@ -22,29 +23,135 @@ st.markdown(
         padding-top: 1.5rem !important;
         padding-bottom: 1.5rem !important;
         max-width: 1400px;
+    :root {
+        --ink: #172b3d;
+        --muted: #647789;
+        --canvas: #f2f6f8;
+        --surface: #ffffff;
+        --line: #dce5eb;
+        --navy: #102437;
+        --navy-soft: #19354b;
+        --teal: #18a7a1;
+        --teal-dark: #087c79;
+        --amber: #f3a640;
     }
 
     /* Rapatkan jarak antar-elemen vertikal di area utama */
     [data-testid="stMain"] [data-testid="stVerticalBlock"] {
         gap: 0.65rem;
+    html, body, [class*="css"] {
+        font-family: "Segoe UI", Inter, -apple-system, BlinkMacSystemFont, sans-serif;
     }
+    [data-testid="stAppViewContainer"] { background: var(--canvas); color: var(--ink); }
+    [data-testid="stHeader"] { background: transparent; }
+    [data-testid="stMain"] .block-container {
+        max-width: 1480px;
+        padding: 1.5rem 2.2rem 3rem !important;
+    }
+    [data-testid="stMain"] [data-testid="stVerticalBlock"] { gap: 0.85rem; }
+    [data-testid="stSidebar"] {
+        background: linear-gradient(180deg, #102437 0%, #142d41 100%);
+        border-right: 1px solid rgba(255,255,255,.07);
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.55rem; }
+    [data-testid="stSidebar"] .block-container,
+    [data-testid="stSidebarUserContent"] { padding: 1.35rem 1.15rem 1.5rem !important; }
+    [data-testid="stSidebar"] h1, [data-testid="stSidebar"] h2,
+    [data-testid="stSidebar"] h3, [data-testid="stSidebar"] label,
+    [data-testid="stSidebar"] p, [data-testid="stSidebar"] [data-testid="stCaptionContainer"] {
+        color: #e7eff4 !important;
+    }
+    [data-testid="stSidebar"] h3 {
+        font-size: .78rem; font-weight: 700; letter-spacing: .11em;
+        text-transform: uppercase; color: #83d6d1 !important; margin: .2rem 0;
+    }
+    [data-testid="stSidebar"] hr { border-color: rgba(255,255,255,.13); }
+    [data-testid="stSidebar"] [data-baseweb="select"] > div,
+    [data-testid="stSidebar"] [data-testid="stNumberInput"] input {
+        background: #1b374c; border-color: #355268; color: #f4f8fa;
+    }
+    [data-testid="stSidebar"] [data-testid="stNumberInput"] button { color: #dce8ee; }
+    [data-testid="stSidebar"] [data-testid="stLinkButton"] a {
+        background: var(--teal); border: 0; color: #082c33; font-weight: 700;
+        border-radius: 9px; transition: background .18s ease, transform .18s ease;
+    }
+    [data-testid="stSidebar"] [data-testid="stLinkButton"] a:hover {
+        background: #45c3bc; transform: translateY(-1px);
+    }
+    [data-testid="stSidebar"] [data-testid="stCaptionContainer"] { color: #a9bdca !important; }
 
     /* Rapatkan jarak antar-elemen di sidebar kiri */
     [data-testid="stSidebar"] [data-testid="stVerticalBlock"] {
         gap: 0.45rem;
+    .lab-hero {
+        position: relative; overflow: hidden; display: flex; align-items: center;
+        justify-content: space-between; gap: 2rem; min-height: 182px;
+        padding: 2rem 2.2rem; border-radius: 18px; color: #f7fbfd;
+        background: radial-gradient(ellipse at 82% 0%, rgba(24,167,161,.28), transparent 38%),
+                    linear-gradient(120deg, #102437 0%, #19384d 68%, #174451 100%);
+        box-shadow: 0 14px 34px rgba(19,43,61,.13);
     }
+    .lab-hero::after {
+        content: ""; position: absolute; inset: 0; pointer-events: none; opacity: .14;
+        background-image: linear-gradient(rgba(255,255,255,.13) 1px, transparent 1px),
+                          linear-gradient(90deg, rgba(255,255,255,.13) 1px, transparent 1px);
+        background-size: 34px 34px; mask-image: linear-gradient(90deg, transparent 25%, #000 100%);
+    }
+    .hero-copy, .hero-status { position: relative; z-index: 1; }
+    .hero-eyebrow { color: #75d9d2; font-size: .7rem; font-weight: 800; letter-spacing: .17em; text-transform: uppercase; }
+    .hero-title { margin: .45rem 0 .4rem; color: #fff; font-size: clamp(1.7rem, 3vw, 2.45rem); font-weight: 750; letter-spacing: -.04em; line-height: 1.12; }
+    .hero-description { margin: 0; color: #c1d1dc; font-size: .95rem; }
+    .hero-status {
+        flex: 0 0 auto; padding: 1rem 1.15rem; min-width: 185px;
+        border: 1px solid rgba(255,255,255,.17); border-radius: 12px;
+        background: rgba(6,23,36,.26); backdrop-filter: blur(6px);
+    }
+    .hero-status-label { color: #a9bfcc; font-size: .68rem; font-weight: 700; letter-spacing: .1em; text-transform: uppercase; }
+    .hero-status-value { display: block; margin-top: .35rem; color: #fff; font-size: .96rem; font-weight: 700; }
+    .hero-status-value { overflow-wrap: anywhere; }
+    .status-dot { display: inline-block; width: 7px; height: 7px; margin: 0 .4rem .05rem 0; border-radius: 50%; background: #49d4a0; box-shadow: 0 0 0 4px rgba(73,212,160,.13); }
+
+    .section-heading { padding: .5rem 0 .15rem; }
+    .section-kicker { color: var(--teal-dark); font-size: .68rem; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; }
+    .section-title { margin: .18rem 0 0; color: var(--ink); font-size: 1.35rem; font-weight: 750; letter-spacing: -.025em; }
+    .chart-title { margin: .2rem 0 .5rem; color: var(--ink); font-size: .94rem; font-weight: 700; letter-spacing: -.01em; }
 
     [data-testid="stSidebar"] .block-container,
     [data-testid="stSidebarUserContent"] {
         padding-top: 1.25rem !important;
         padding-bottom: 1.25rem !important;
+    [data-testid="stMetric"] {
+        min-height: 112px; padding: 1rem 1.05rem; border: 1px solid var(--line);
+        border-top: 3px solid var(--teal); border-radius: 12px;
+        background: var(--surface); box-shadow: 0 4px 14px rgba(24,50,68,.035);
+        transition: transform .18s ease, box-shadow .18s ease;
+    }
+    [data-testid="stMetric"]:hover { transform: translateY(-2px); box-shadow: 0 8px 20px rgba(24,50,68,.08); }
+    [data-testid="stMetricLabel"] { color: var(--muted); font-size: .78rem; font-weight: 650; }
+    [data-testid="stMetricValue"] { color: var(--ink); font-size: 1.55rem; font-weight: 750; }
+    [data-testid="stPlotlyChart"] {
+        padding: .45rem .45rem .15rem; border: 1px solid var(--line); border-radius: 12px;
+        background: var(--surface); box-shadow: 0 4px 14px rgba(24,50,68,.035);
+    }
+    [data-testid="stDataFrame"] { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
+    [data-testid="stRadio"] [role="radiogroup"] { gap: .55rem; flex-wrap: wrap; }
+    [data-testid="stRadio"] label:has(input:checked) {
+        border-radius: 8px; background: #e5f5f3; color: var(--teal-dark);
+        box-shadow: inset 0 0 0 1px rgba(8,124,121,.28);
     }
 
     /* Perkecil margin garis pemisah (st.divider) */
     hr {
         margin-top: 0.6rem !important;
         margin-bottom: 0.6rem !important;
+    [data-testid="stBaseButton-secondary"] {
+        border-color: #cbd9e1; color: var(--ink); border-radius: 8px; font-weight: 650;
     }
+    [data-testid="stBaseButton-secondary"]:hover { border-color: var(--teal); color: var(--teal-dark); }
+    [data-testid="stFileUploader"] section { border-color: #b8cbd5; border-radius: 10px; background: #f9fbfc; }
+    [data-testid="stCaptionContainer"] { color: var(--muted); }
+    hr { margin: .65rem 0 !important; border-color: var(--line); }
+    :focus-visible { outline: 2px solid var(--teal) !important; outline-offset: 2px; }
 
     /* Rapikan jarak judul grafik di atas kanvas Plotly */
     .chart-title {
@@ -52,6 +159,10 @@ st.markdown(
         font-size: 0.98rem;
         margin-bottom: 0.2rem;
         color: inherit;
+    @media (max-width: 760px) {
+        [data-testid="stMain"] .block-container { padding: 1rem 1rem 2rem !important; }
+        .lab-hero { align-items: flex-start; flex-direction: column; padding: 1.5rem; gap: 1.1rem; }
+        .hero-status { width: 100%; }
     }
     </style>
     """,
@@ -396,6 +507,10 @@ def render_chart(fig: go.Figure, title: str, show_legend: bool = True, height: i
         title=None,
         height=height,
         template="plotly_white",
+        colorway=["#0d9488", "#f0a43a", "#436b8a", "#d26b55", "#7384b5", "#78a46b"],
+        paper_bgcolor="rgba(0,0,0,0)",
+        plot_bgcolor="#ffffff",
+        font=dict(family="Segoe UI, Inter, sans-serif", color="#42586a", size=12),
         showlegend=show_legend,
         margin=dict(t=42 if show_legend else 20, b=40, l=50, r=18),
         legend=dict(
@@ -406,6 +521,8 @@ def render_chart(fig: go.Figure, title: str, show_legend: bool = True, height: i
             x=0.5,
             bgcolor="rgba(0,0,0,0)",
         ),
+        xaxis=dict(showline=False, gridcolor="#e9eff3", zerolinecolor="#d8e2e8", ticks="outside", tickcolor="#c7d4dc"),
+        yaxis=dict(showline=False, gridcolor="#e9eff3", zerolinecolor="#d8e2e8", ticks="outside", tickcolor="#c7d4dc"),
         hovermode="x unified",
     )
     st.plotly_chart(fig, use_container_width=True)
@@ -453,10 +570,32 @@ with st.sidebar:
     else:
         st.caption("Tidak ada konstanta tambahan untuk modul ini.")
 
-# ==============================================================================
+# ============================================================================== 
 # 5. AREA UTAMA: BAGIAN 1 - SUMBER DATA PENGUKURAN
-# ==============================================================================
+# ============================================================================== 
 st.header("1. Sumber Data Pengukuran")
+st.markdown(
+    f"""
+    <section class="lab-hero">
+      <div class="hero-copy">
+        <div class="hero-eyebrow">Engineering · Measurement Studio</div>
+        <div class="hero-title">Laboratorium Pengukuran Teknik</div>
+        <p class="hero-description">Ruang kerja analisis data praktikum, parameter alat, dan visualisasi hasil.</p>
+      </div>
+      <div class="hero-status">
+        <div class="hero-status-label">Modul aktif</div>
+        <span class="hero-status-value"><span class="status-dot"></span>{active_tab}</span>
+      </div>
+    </section>
+    """,
+    unsafe_allow_html=True,
+)
+
+st.markdown(
+    '<div class="section-heading"><div class="section-kicker">01 · Data acquisition</div>'
+    '<div class="section-title">Sumber Data Pengukuran</div></div>',
+    unsafe_allow_html=True,
+)
 
 source_mode = st.radio(
     "Pilih Sumber Data",
@@ -551,6 +690,11 @@ st.divider()
 # 6. AREA UTAMA: BAGIAN 2 - HASIL PERHITUNGAN & GRAFIK
 # ==============================================================================
 st.header("2. Hasil Perhitungan & Grafik")
+st.markdown(
+    '<div class="section-heading"><div class="section-kicker">02 · Analysis & visualization</div>'
+    '<div class="section-title">Hasil Perhitungan & Grafik</div></div>',
+    unsafe_allow_html=True,
+)
 
 if active_tab == "MF1 Venturi":
     d1 = params["d1_mm"] / 1000.0
