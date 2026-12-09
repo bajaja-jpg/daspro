@@ -766,4 +766,268 @@ match active_tab:
             for rpm, grp in plot_df.groupby("Putaran Fan (rpm)"):
                 fig2.add_trace(go.Scatter(x=grp["Posisi Pitot Y (cm)"], y=grp["Beda Tekanan Pitot ΔP (kPa)"], mode="lines+markers", name=f"{rpm:g} rpm"))
             fig2.update_xaxes(title_text="Posisi Pitot Y (cm)")
-            fig2.update_yaxes(title_text="Beda
+            fig2.update_yaxes(title_text="Beda Tekanan Pitot ΔP (kPa)")
+            render_chart(fig2, "Distribusi Tekanan Dinamis Pitot", show_legend=True)
+
+    case "MF4 Saluran Terbuka":
+        g = params["g"]
+        list_q_aktual, list_cd_bendung = [], []
+
+        for i in range(0, jumlah_baris, 1):
+            jenis = str(calc.loc[i, "Jenis Bendung"]).strip().lower()
+            vol = float(calc.loc[i, "Volume Tangki (L)"])
+            waktu = max(float(calc.loc[i, "Waktu Pengisian (s)"]), 1e-6)
+            h_air = max(float(calc.loc[i, "Tinggi Muka Air H (m)"]), 0.0)
+
+            q_ls = vol / waktu
+            q_m3s = q_ls / 1000.0
+
+            # [SELECTION - IF / ELSE 2 Kasus]: Rumus debit teoritis bendung Persegi vs Segitiga V
+            if "persegi" in jenis:
+                lebar_b = float(calc.loc[i, "Lebar Bendung B (m)"])
+                q_th = (2.0 / 3.0) * lebar_b * math.sqrt(2.0 * g) * (h_air ** 1.5)
+            else:
+                alfa_rad = math.radians(float(calc.loc[i, "Setengah Sudut α (°)"]))
+                q_th = (8.0 / 15.0) * math.tan(alfa_rad) * math.sqrt(2.0 * g) * (h_air ** 2.5)
+
+            cd_val = q_m3s / max(q_th, 1e-9)
+            list_q_aktual.append(q_ls)
+            list_cd_bendung.append(cd_val)
+
+        calc["Q Aktual (L/s)"] = list_q_aktual
+        calc["Cd Bendung"] = list_cd_bendung
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Debit Aktual Maks", f"{max(list_q_aktual):.3f} L/s", border=True)
+        m2.metric("Cd Bendung Rata-rata", f"{sum(list_cd_bendung) / len(list_cd_bendung):.3f}", border=True)
+        m3.metric("Tinggi Muka Air Maks", f"{calc['Tinggi Muka Air H (m)'].max() * 1000:.1f} mm", border=True)
+        m4.metric("Waktu Pengisian Tercepat", f"{calc['Waktu Pengisian (s)'].min():.2f} s", border=True)
+
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            fig1 = go.Figure()
+            for jenis, grp in calc.groupby("Jenis Bendung"):
+                fig1.add_trace(go.Scatter(x=grp["Tinggi Muka Air H (m)"] * 1000, y=grp["Q Aktual (L/s)"], mode="lines+markers", name=jenis))
+            fig1.update_xaxes(title_text="Tinggi Muka Air H (mm)")
+            fig1.update_yaxes(title_text="Debit Aktual (L/s)")
+            render_chart(fig1, "Debit Aliran terhadap Tinggi Muka Air (H)", show_legend=True)
+
+        with c2:
+            fig2 = go.Figure()
+            for jenis, grp in calc.groupby("Jenis Bendung"):
+                fig2.add_trace(go.Scatter(x=grp["Tinggi Muka Air H (m)"] * 1000, y=grp["Cd Bendung"], mode="lines+markers", name=jenis))
+            fig2.update_xaxes(title_text="Tinggi Muka Air H (mm)")
+            fig2.update_yaxes(title_text="Koefisien Debit Cd")
+            render_chart(fig2, "Koefisien Debit Bendung terhadap H", show_legend=True)
+
+    case "PP1 Konduksi":
+        dx = params["dx_mm"] / 1000.0
+        luas_batang = (math.pi / 4.0) * ((params["d_rod_mm"] / 1000.0) ** 2)
+        list_daya, list_dt, list_k = [], [], []
+
+        for i in range(0, jumlah_baris, 1):
+            v = float(calc.loc[i, "Tegangan Listrik (V)"])
+            a = float(calc.loc[i, "Arus Listrik (A)"])
+            t1 = float(calc.loc[i, "Suhu T1 (°C)"])
+            t2 = float(calc.loc[i, "Suhu T2 (°C)"])
+
+            daya = v * a
+            delta_t = max(t1 - t2, 0.1)
+            nilai_k = (daya * dx) / (luas_batang * delta_t)
+
+            list_daya.append(daya)
+            list_dt.append(delta_t)
+            list_k.append(nilai_k)
+
+        calc["Daya Heater (W)"] = list_daya
+        calc["Delta T (°C)"] = list_dt
+        calc["Konduktivitas k (W/m·K)"] = list_k
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Suhu T1 Maksimum", f"{calc['Suhu T1 (°C)'].max():.1f} °C", border=True)
+        m2.metric("Selisih Suhu ΔT Maks", f"{max(list_dt):.1f} °C", border=True)
+        m3.metric("Daya Heater Rata-rata", f"{sum(list_daya) / len(list_daya):.2f} W", border=True)
+        m4.metric("Konduktivitas Akhir (k)", f"{list_k[-1]:.2f} W/m·K", border=True)
+
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            fig1 = go.Figure()
+            fig1.add_trace(go.Scatter(x=calc["Waktu (menit)"], y=calc["Suhu T1 (°C)"], mode="lines+markers", name="Suhu T1 (°C)"))
+            fig1.add_trace(go.Scatter(x=calc["Waktu (menit)"], y=calc["Suhu T2 (°C)"], mode="lines+markers", name="Suhu T2 (°C)"))
+            fig1.update_xaxes(title_text="Waktu (menit)")
+            fig1.update_yaxes(title_text="Suhu (°C)")
+            render_chart(fig1, "Profil Kenaikan Suhu Konduksi T1 & T2", show_legend=True)
+
+        with c2:
+            fig2 = go.Figure()
+            fig2.add_trace(go.Scatter(x=calc["Waktu (menit)"], y=calc["Konduktivitas k (W/m·K)"], mode="lines+markers", name="Konduktivitas k"))
+            fig2.update_xaxes(title_text="Waktu (menit)")
+            fig2.update_yaxes(title_text="Konduktivitas Termal k (W/m·K)")
+            render_chart(fig2, "Konduktivitas Termal Tampak terhadap Waktu", show_legend=False)
+
+    case "PP2 Konveksi HE":
+        cp = params["cp_water"]
+        list_q_panas, list_q_dingin, list_efek = [], [], []
+
+        for i in range(0, jumlah_baris, 1):
+            m_hot = float(calc.loc[i, "Debit Fluida Panas (GPM)"]) * 0.06309
+            m_cold = float(calc.loc[i, "Debit Fluida Dingin (GPM)"]) * 0.06309
+            th1 = float(calc.loc[i, "Suhu Masuk Panas Th1 (°C)"])
+            th2 = float(calc.loc[i, "Suhu Keluar Panas Th2 (°C)"])
+            tc1 = float(calc.loc[i, "Suhu Masuk Dingin Tc1 (°C)"])
+            tc2 = float(calc.loc[i, "Suhu Keluar Dingin Tc2 (°C)"])
+
+            q_h = m_hot * cp * (th1 - th2)
+            q_c = m_cold * cp * (tc2 - tc1)
+            efek = (q_c / max(q_h, 1.0)) * 100.0
+
+            list_q_panas.append(q_h)
+            list_q_dingin.append(q_c)
+            list_efek.append(efek)
+
+        calc["Q Panas (W)"] = list_q_panas
+        calc["Q Dingin (W)"] = list_q_dingin
+        calc["Efektivitas (%)"] = list_efek
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Laju Kalor Panas Rata-rata", f"{sum(list_q_panas) / len(list_q_panas):.1f} W", border=True)
+        m2.metric("Laju Kalor Dingin Rata-rata", f"{sum(list_q_dingin) / len(list_q_dingin):.1f} W", border=True)
+        m3.metric("Efektivitas Termal", f"{sum(list_efek) / len(list_efek):.1f} %", border=True)
+        m4.metric("Beda Suhu Masuk Maks", f"{(calc['Suhu Masuk Panas Th1 (°C)'] - calc['Suhu Masuk Dingin Tc1 (°C)']).max():.1f} °C", border=True)
+
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            fig1 = go.Figure()
+            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Masuk Panas Th1 (°C)"], mode="lines+markers", name="Th1 Masuk"))
+            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Keluar Panas Th2 (°C)"], mode="lines+markers", name="Th2 Keluar"))
+            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Keluar Dingin Tc2 (°C)"], mode="lines+markers", name="Tc2 Keluar"))
+            fig1.add_trace(go.Scatter(x=calc["No"], y=calc["Suhu Masuk Dingin Tc1 (°C)"], mode="lines+markers", name="Tc1 Masuk"))
+            fig1.update_xaxes(title_text="Pengamatan ke-")
+            fig1.update_yaxes(title_text="Suhu (°C)")
+            render_chart(fig1, "Distribusi Suhu Fluida Panas & Dingin", show_legend=True)
+
+        with c2:
+            fig2 = go.Figure()
+            fig2.add_trace(go.Scatter(x=calc["No"], y=calc["Q Panas (W)"], mode="lines+markers", name="Q Lepas (Panas)"))
+            fig2.add_trace(go.Scatter(x=calc["No"], y=calc["Q Dingin (W)"], mode="lines+markers", name="Q Serap (Dingin)"))
+            fig2.update_xaxes(title_text="Pengamatan ke-")
+            fig2.update_yaxes(title_text="Laju Perpindahan Kalor (W)")
+            render_chart(fig2, "Perbandingan Laju Kalor Panas vs Dingin", show_legend=True)
+
+    case "PP3 Radiasi Intensitas":
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Intensitas Radiasi Maks", f"{calc['Intensitas Radiasi (W/m²)'].max():.1f} W/m²", border=True)
+        m2.metric("Intensitas Radiasi Min", f"{calc['Intensitas Radiasi (W/m²)'].min():.1f} W/m²", border=True)
+        m3.metric("Suhu Lingkungan Maks", f"{calc['Suhu Lingkungan (°C)'].max():.1f} °C", border=True)
+        m4.metric("Jumlah Titik Lokasi", f"{calc['Titik Lokasi'].nunique()} Titik", border=True)
+
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            fig1 = go.Figure()
+            for lokasi, grp in calc.groupby("Titik Lokasi"):
+                fig1.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Intensitas Radiasi (W/m²)"], mode="lines+markers", name=lokasi))
+            fig1.update_xaxes(title_text="Waktu Pengamatan")
+            fig1.update_yaxes(title_text="Intensitas Radiasi (W/m²)")
+            render_chart(fig1, "Intensitas Radiasi Surya per Titik Lokasi", show_legend=True)
+
+        with c2:
+            fig2 = go.Figure()
+            for lokasi, grp in calc.groupby("Titik Lokasi"):
+                fig2.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Suhu Lingkungan (°C)"], mode="lines+markers", name=lokasi))
+            fig2.update_xaxes(title_text="Waktu Pengamatan")
+            fig2.update_yaxes(title_text="Suhu Lingkungan (°C)")
+            render_chart(fig2, "Perubahan Suhu Lingkungan per Lokasi", show_legend=True)
+
+    case "PP3 Radiasi Benda Hitam":
+        list_kenaikan = []
+        for i in range(0, jumlah_baris, 1):
+            t_benda = float(calc.loc[i, "Suhu Benda (°C)"])
+            t_lingk = float(calc.loc[i, "Suhu Lingkungan (°C)"])
+            list_kenaikan.append(t_benda - t_lingk)
+
+        calc["Kenaikan Suhu (°C)"] = list_kenaikan
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Suhu Benda Tertinggi", f"{calc['Suhu Benda (°C)'].max():.1f} °C", border=True)
+        m2.metric("Kenaikan Suhu Maks", f"{max(list_kenaikan):.1f} °C", border=True)
+        m3.metric("Radiasi Rata-rata", f"{calc['Intensitas Radiasi (W/m²)'].mean():.1f} W/m²", border=True)
+        m4.metric("Jumlah Spesimen", f"{calc['Nama Benda'].nunique()} Pelat", border=True)
+
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            fig1 = go.Figure()
+            for benda, grp in calc.groupby("Nama Benda"):
+                fig1.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Suhu Benda (°C)"], mode="lines+markers", name=benda))
+            fig1.update_xaxes(title_text="Waktu Pengamatan")
+            fig1.update_yaxes(title_text="Suhu Permukaan Benda (°C)")
+            render_chart(fig1, "Kenaikan Suhu Spesimen Benda Hitam", show_legend=True)
+
+        with c2:
+            fig2 = go.Figure()
+            for benda, grp in calc.groupby("Nama Benda"):
+                fig2.add_trace(go.Scatter(x=grp["Waktu Pengamatan"], y=grp["Kenaikan Suhu (°C)"], mode="lines+markers", name=benda))
+            fig2.update_xaxes(title_text="Waktu Pengamatan")
+            fig2.update_yaxes(title_text="Selisih Suhu ΔT (°C)")
+            render_chart(fig2, "Gradien Suhu Benda terhadap Lingkungan", show_legend=True)
+
+    case "PP3 Radiasi Solar PV":
+        area_pv = params["area_pv"]
+        list_daya_pv, list_eff_pv = [], []
+
+        for i in range(0, jumlah_baris, 1):
+            v_out = float(calc.loc[i, "Tegangan Output (V)"])
+            i_out = float(calc.loc[i, "Arus Output (A)"])
+            irad = max(float(calc.loc[i, "Iradiasi Surya (W/m²)"]), 1e-6)
+
+            daya_pv = v_out * i_out
+            eff_pv = (daya_pv / (irad * area_pv)) * 100.0
+
+            list_daya_pv.append(daya_pv)
+            list_eff_pv.append(eff_pv)
+
+        calc["Daya Output (W)"] = list_daya_pv
+        calc["Efisiensi PV (%)"] = list_eff_pv
+
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Daya Output Maks", f"{max(list_daya_pv):.2f} W", border=True)
+        m2.metric("Efisiensi PV Rata-rata", f"{sum(list_eff_pv) / len(list_eff_pv):.2f} %", border=True)
+        m3.metric("Iradiasi Surya Maks", f"{calc['Iradiasi Surya (W/m²)'].max():.1f} W/m²", border=True)
+        m4.metric("Suhu Panel Maks", f"{calc['Suhu Panel (°C)'].max():.1f} °C", border=True)
+
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            fig1 = go.Figure()
+            fig1.add_trace(go.Scatter(x=calc["Waktu Pengamatan"], y=calc["Daya Output (W)"], mode="lines+markers", name="Daya Output (W)"))
+            fig1.update_xaxes(title_text="Waktu Pengamatan")
+            fig1.update_yaxes(title_text="Daya Listrik Output (W)")
+            render_chart(fig1, "Daya Listrik Panel Surya terhadap Waktu", show_legend=False)
+
+        with c2:
+            fig2 = go.Figure()
+            fig2.add_trace(go.Scatter(x=calc["Iradiasi Surya (W/m²)"], y=calc["Efisiensi PV (%)"], mode="lines+markers", name="Efisiensi PV (%)"))
+            fig2.update_xaxes(title_text="Iradiasi Surya (W/m²)")
+            fig2.update_yaxes(title_text="Efisiensi Konversi (%)")
+            render_chart(fig2, "Efisiensi Panel Surya terhadap Iradiasi", show_legend=False)
+
+    # [SELECTION - DEFAULT CASE]: Cabang default pada struktur case
+    case _:
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Suhu Rata-rata", f"{calc['Suhu (°C)'].mean():.2f} °C", border=True)
+        m2.metric("Tekanan Rata-rata", f"{calc['Tekanan (Pa)'].mean():,.1f} Pa", border=True)
+        m3.metric("Tegangan Rata-rata", f"{calc['Tegangan Listrik (V)'].mean():.2f} V", border=True)
+        m4.metric("Daya Maksimum", f"{calc['Daya Listrik (W)'].max():.2f} W", border=True)
+
+        c1, c2 = st.columns(2, gap="medium")
+        with c1:
+            fig1 = go.Figure()
+            fig1.add_trace(go.Scatter(x=calc["Waktu Aktual"], y=calc["Suhu (°C)"], mode="lines+markers", name="Suhu (°C)"))
+            fig1.update_xaxes(title_text="Waktu Aktual")
+            fig1.update_yaxes(title_text="Suhu (°C)")
+            render_chart(fig1, "Tren Pembacaan Suhu Sensor", show_legend=False)
+
+        with c2:
+            fig2 = go.Figure()
+            fig2.add_trace(go.Scatter(x=calc["Waktu Aktual"], y=calc["Daya Listrik (W)"], mode="lines+markers", name="Daya (W)"))
+            fig2.update_xaxes(title_text="Waktu Aktual")
+            fig2.update_yaxes(title_text="Daya Listrik (W)")
+            render_chart(fig2, "Tren Daya Listrik Terukur", show_legend=False)
