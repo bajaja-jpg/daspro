@@ -1355,13 +1355,13 @@ app_mode = st.radio(
 if app_mode == "Analisis Praktikum & Database":
     with st.sidebar:
         st.subheader("Navigasi Modul & Sub-Modul")
-        selected_module = st.selectbox("Pilih Modul Utama", list(MODULE_CONFIG.keys()))
+        selected_module = st.selectbox("Pilih Modul Praktikum", list(MODULE_CONFIG.keys()))
         submodules_dict = MODULE_CONFIG[selected_module]["submodules"]
         submodule_names = list(submodules_dict.keys())
 
         if len(submodule_names) > 1:
             selected_submodule = st.radio(
-                "Pilih Sub-Modul Pengukuran",
+                "Sub-Modul Pengukuran",
                 submodule_names,
                 key=f"sidebar_sub_{selected_module}",
             )
@@ -1370,12 +1370,6 @@ if app_mode == "Analisis Praktikum & Database":
             st.info(f"Sub-Modul Aktif:\n**{selected_submodule}**")
 
         sub_cfg = submodules_dict[selected_submodule]
-
-        st.markdown("---")
-        st.subheader("Tautan Spreadsheet")
-        direct_url = build_direct_gsheet_url(st.session_state["gsheet_url_input"])
-        st.link_button("Buka Google Spreadsheet", direct_url, use_container_width=True)
-        st.caption(f"Tab rujukan: **{sub_cfg['default_sheet']}**")
 
         st.markdown("---")
         st.subheader("Konstanta Perangkat")
