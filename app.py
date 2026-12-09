@@ -1092,7 +1092,7 @@ MODULE_CONFIG = {
             },
         }
     },
-    "MF1 · Pengukuran Laju Aliran (Venturi & Orifice)": {
+    "Pengukuran Laju Aliran (Venturi & Orifice)": {
         "submodules": {
             "Pengukuran Laju Aliran dengan Venturi": {
                 "default_sheet": "1. Pengukuran Laju Aliran dengan Venturi",
@@ -1102,7 +1102,7 @@ MODULE_CONFIG = {
             }
         }
     },
-    "MF2 · Pengujian Rugi-Rugi Aliran pada Pipa": {
+    "Pengujian Rugi-Rugi Aliran pada Pipa": {
         "submodules": {
             "Rugi Mayor — Variasi Material Pipa": {
                 "default_sheet": "2. Pengujian Rugi-Rugi Aliran pada Pipa - Material",
@@ -1118,7 +1118,7 @@ MODULE_CONFIG = {
             },
         }
     },
-    "MF3 · Karakteristik Fan Sentrifugal": {
+    "Karakteristik Fan Sentrifugal": {
         "submodules": {
             "Pengukuran Menggunakan Venturi": {
                 "default_sheet": "3. Fan - Venturi",
@@ -1134,7 +1134,7 @@ MODULE_CONFIG = {
             },
         }
     },
-    "MF4 · Pengukuran Aliran Tunak di Saluran Terbuka": {
+    "Pengukuran Aliran Tunak di Saluran Terbuka": {
         "submodules": {
             "Bendung Persegi (Rectangular Weir)": {
                 "default_sheet": "4. Pengukuran Aliran Tunak di Saluran Terbuka",
@@ -1152,7 +1152,7 @@ MODULE_CONFIG = {
             },
         }
     },
-    "PP1 · Perpindahan Panas Konduksi": {
+    "Perpindahan Panas Konduksi": {
         "submodules": {
             "Konduksi Aksial Satu Dimensi": {
                 "default_sheet": "1. Perpindahan Panas Konduksi",
@@ -1162,7 +1162,7 @@ MODULE_CONFIG = {
             }
         }
     },
-    "PP2 · Perpindahan Panas Konveksi": {
+    "Perpindahan Panas Konveksi": {
         "submodules": {
             "Penukar Kalor Pipa Ganda (Double-Pipe HE)": {
                 "default_sheet": "2. Perpindahan Panas Konveksi",
@@ -1172,7 +1172,7 @@ MODULE_CONFIG = {
             }
         }
     },
-    "PP3 · Perpindahan Panas Radiasi & Surya": {
+    "Perpindahan Panas Radiasi & Surya": {
         "submodules": {
             "Distribusi Intensitas Radiasi Lokasi": {
                 "default_sheet": "3. Perpindahan Panas Radiasi - Intensitas",
@@ -1381,20 +1381,20 @@ if app_mode == "Analisis Praktikum & Database":
         st.subheader("Konstanta Perangkat")
 
         # Konstanta diselaraskan dengan nilai default dari Database terbaru
-        if "MF1" in selected_module:
+        if selected_module == "Pengukuran Laju Aliran (Venturi & Orifice)":
             d1_mm = st.number_input("Diameter Pipa Inlet D1 (mm)", min_value=5.0, max_value=200.0, value=32.0, step=0.5)
             d2_mm = st.number_input("Diameter Leher Venturi D2 (mm)", min_value=2.0, max_value=150.0, value=23.0, step=0.5)
             cd_venturi = st.number_input("Koefisien Debit Venturi Cd", min_value=0.50, max_value=1.20, value=0.98, step=0.01)
             rho_air_mf1 = st.number_input("Massa Jenis Air ρ (kg/m³)", min_value=900.0, max_value=1100.0, value=997.0, step=1.0)
 
-        elif "MF2" in selected_module:
+        elif selected_module == "Pengujian Rugi-Rugi Aliran pada Pipa":
             rho_air_mf2 = st.number_input("Massa Jenis Air ρ (kg/m³)", min_value=900.0, max_value=1100.0, value=997.0, step=1.0)
             if "Variasi Material" in selected_submodule:
                 nu_air_mf2 = st.number_input("Viskositas Kinematik ν (×10⁻⁷ m²/s)", min_value=1.0, max_value=30.0, value=8.90, step=0.1) * 1e-7
             else:
                 d_katup_mm = st.number_input("Diameter Dalam Pipa Katup D (mm)", min_value=5.0, max_value=200.0, value=25.4, step=0.5)
 
-        elif "MF3" in selected_module:
+        elif selected_module == "Karakteristik Fan Sentrifugal":
             p_atm_fan = st.number_input("Tekanan Udara Ruang P_atm (kPa)", min_value=80.0, max_value=110.0, value=98.8, step=0.1)
             if "Venturi" in selected_submodule:
                 d1_fan_mm = st.number_input("Diameter Pipa Inlet d1 (mm)", min_value=20.0, max_value=500.0, value=145.0, step=1.0)
@@ -1405,25 +1405,25 @@ if app_mode == "Analisis Praktikum & Database":
                 d_saluran_pitot_mm = st.number_input("Diameter Saluran Uji d (mm)", min_value=20.0, max_value=500.0, value=95.0, step=1.0)
                 mu_udara_pitot = st.number_input("Viskositas Dinamik Udara μ (×10⁻⁵ Pa·s)", min_value=1.0, max_value=5.0, value=1.85, step=0.05) * 1e-5
 
-        elif "MF4" in selected_module:
+        elif selected_module == "Pengukuran Aliran Tunak di Saluran Terbuka":
             g_mf4 = st.number_input("Percepatan Gravitasi g (m/s²)", min_value=9.0, max_value=10.5, value=9.81, step=0.01)
             if "Persegi" in selected_submodule:
                 lebar_bendung_b = st.number_input("Lebar Bendung Persegi B (m)", min_value=0.01, max_value=2.0, value=0.05, step=0.005, format="%.3f")
             else:
                 setengah_sudut_alfa = st.number_input("Setengah Sudut Takik α (°)", min_value=5.0, max_value=60.0, value=30.0, step=1.0)
 
-        elif "PP1" in selected_module:
+        elif selected_module == "Perpindahan Panas Konduksi":
             panjang_spesimen_m = st.number_input("Panjang Spesimen P (m)", min_value=0.01, max_value=1.0, value=0.0817, step=0.001, format="%.4f")
             lebar_spesimen_m = st.number_input("Lebar Spesimen L (m)", min_value=0.01, max_value=1.0, value=0.0798, step=0.001, format="%.4f")
             dx_spesimen_m = st.number_input("Ketebalan Spesimen Δx (m)", min_value=0.001, max_value=0.5, value=0.0050, step=0.0005, format="%.4f")
 
-        elif "PP2" in selected_module:
+        elif selected_module == "Perpindahan Panas Konveksi":
             di_he_m = st.number_input("Diameter Pipa Dalam Di (m)", min_value=0.005, max_value=0.2, value=0.0127, step=0.0005, format="%.4f")
             panjang_he_m = st.number_input("Panjang Efektif Penukar Kalor L (m)", min_value=0.1, max_value=10.0, value=1.00, step=0.1)
             rho_he = st.number_input("Massa Jenis Air ρ (kg/m³)", min_value=900.0, max_value=1100.0, value=997.0, step=1.0)
             cp_he = st.number_input("Kalor Jenis Air cp (J/kg·°C)", min_value=3500.0, max_value=4500.0, value=4184.0, step=10.0)
 
-        elif "PP3" in selected_module:
+        elif selected_module == "Perpindahan Panas Radiasi & Surya":
             if "Distribusi Intensitas" in selected_submodule:
                 luas_acuan_rad = st.number_input("Luas Permukaan Acuan A (m²)", min_value=0.01, max_value=10.0, value=1.00, step=0.05)
                 emisivitas_ling = st.number_input("Emisivitas Lingkungan (ε)", min_value=0.1, max_value=1.0, value=0.95, step=0.01)
@@ -1621,9 +1621,9 @@ if app_mode == "Analisis Praktikum & Database":
                     st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL MF1: PENGUKURAN LAJU ALIRAN DENGAN VENTURI
+        # MODUL 1 (MF1): PENGUKURAN LAJU ALIRAN DENGAN VENTURI
         # ----------------------------------------------------------------------
-        elif "MF1" in selected_module:
+        elif selected_module == "Pengukuran Laju Aliran (Venturi & Orifice)":
             res_df = calc_mf1_venturi(active_df, d1_mm / 1000.0, d2_mm / 1000.0, cd_venturi, rho_air_mf1)
 
             c1, c2, c3, c4 = st.columns(4)
@@ -1674,9 +1674,9 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL MF2: RUGI-RUGI ALIRAN PADA PIPA (MATERIAL & KATUP)
+        # MODUL 2 (MF2): RUGI-RUGI ALIRAN PADA PIPA (MATERIAL & KATUP)
         # ----------------------------------------------------------------------
-        elif "MF2" in selected_module and "Variasi Material" in selected_submodule:
+        elif selected_module == "Pengujian Rugi-Rugi Aliran pada Pipa" and "Variasi Material" in selected_submodule:
             res_df = calc_mf2_material(active_df, rho_air_mf2, nu_air_mf2)
 
             c1, c2, c3, c4 = st.columns(4)
@@ -1707,7 +1707,7 @@ if app_mode == "Analisis Praktikum & Database":
                 )
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
-        elif "MF2" in selected_module and "Bukaan Katup" in selected_submodule:
+        elif selected_module == "Pengujian Rugi-Rugi Aliran pada Pipa" and "Bukaan Katup" in selected_submodule:
             res_df = calc_mf2_katup(active_df, d_katup_mm / 1000.0, rho_air_mf2)
 
             c1, c2, c3 = st.columns(3)
@@ -1738,9 +1738,9 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL MF3: KARAKTERISTIK FAN (DIPISAH: VENTURI VS PITOT)
+        # MODUL 3 (MF3): KARAKTERISTIK FAN (DIPISAH: VENTURI VS PITOT)
         # ----------------------------------------------------------------------
-        elif "MF3" in selected_module and "Venturi" in selected_submodule:
+        elif selected_module == "Karakteristik Fan Sentrifugal" and "Venturi" in selected_submodule:
             res_df = calc_mf3_fan_venturi(
                 active_df,
                 d1_fan_mm / 1000.0,
@@ -1779,7 +1779,7 @@ if app_mode == "Analisis Praktikum & Database":
                 )
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
-        elif "MF3" in selected_module and "Pitot" in selected_submodule:
+        elif selected_module == "Karakteristik Fan Sentrifugal" and "Pitot" in selected_submodule:
             res_df = calc_mf3_fan_pitot(active_df, d_saluran_pitot_mm / 1000.0, p_atm_fan, mu_udara_pitot)
             res_df["Seri Pengujian"] = (
                 res_df["Putaran Fan (rpm)"].apply(lambda x: f"{int(x)} rpm" if not pd.isna(x) else "-")
@@ -1816,9 +1816,9 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL MF4: SALURAN TERBUKA (DIPISAH: BENDUNG PERSEGI VS SEGITIGA V)
+        # MODUL 4 (MF4): SALURAN TERBUKA (DIPISAH: BENDUNG PERSEGI VS SEGITIGA V)
         # ----------------------------------------------------------------------
-        elif "MF4" in selected_module and "Persegi" in selected_submodule:
+        elif selected_module == "Pengukuran Aliran Tunak di Saluran Terbuka" and "Persegi" in selected_submodule:
             res_df = calc_mf4_bendung_persegi(active_df, lebar_b_default=lebar_bendung_b, g=g_mf4)
             if res_df.empty:
                 st.warning("Tidak ditemukan baris data untuk Bendung Persegi pada dataset aktif.")
@@ -1865,7 +1865,7 @@ if app_mode == "Analisis Praktikum & Database":
                 fig2.update_traces(line_color="#0f766e")
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
-        elif "MF4" in selected_module and "Segitiga V" in selected_submodule:
+        elif selected_module == "Pengukuran Aliran Tunak di Saluran Terbuka" and "Segitiga V" in selected_submodule:
             res_df = calc_mf4_bendung_segitiga(active_df, setengah_sudut_default=setengah_sudut_alfa, g=g_mf4)
             if res_df.empty:
                 st.warning("Tidak ditemukan baris data untuk Bendung Segitiga V pada dataset aktif.")
@@ -1913,9 +1913,9 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL PP1: PERPINDAHAN PANAS KONDUKSI
+        # MODUL 5 (PP1): PERPINDAHAN PANAS KONDUKSI
         # ----------------------------------------------------------------------
-        elif "PP1" in selected_module:
+        elif selected_module == "Perpindahan Panas Konduksi":
             res_df = calc_pp1_konduksi(active_df, panjang_spesimen_m, lebar_spesimen_m, dx_spesimen_m)
             steady_k = res_df["Konduktivitas Termal k (W/m·°C)"].tail(5).mean()
 
@@ -1938,9 +1938,9 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL PP2: PERPINDAHAN PANAS KONVEKSI
+        # MODUL 6 (PP2): PERPINDAHAN PANAS KONVEKSI
         # ----------------------------------------------------------------------
-        elif "PP2" in selected_module:
+        elif selected_module == "Perpindahan Panas Konveksi":
             res_df = calc_pp2_konveksi(active_df, di_he_m, panjang_he_m, rho_he, cp_he)
             x_idx = res_df["No"] if "No" in res_df.columns else np.arange(1, len(res_df) + 1)
 
@@ -1966,9 +1966,9 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL PP3: PERPINDAHAN PANAS RADIASI & SURYA
+        # MODUL 7 (PP3): PERPINDAHAN PANAS RADIASI & SURYA
         # ----------------------------------------------------------------------
-        elif "PP3" in selected_module and "Distribusi Intensitas" in selected_submodule:
+        elif selected_module == "Perpindahan Panas Radiasi & Surya" and "Distribusi Intensitas" in selected_submodule:
             res_df = calc_pp3_intensitas(active_df, luas_acuan_rad, emisivitas_ling)
 
             c1, c2, c3 = st.columns(3)
@@ -1986,7 +1986,7 @@ if app_mode == "Analisis Praktikum & Database":
                 fig2.update_layout(showlegend=False)
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
-        elif "PP3" in selected_module and "Benda Hitam" in selected_submodule:
+        elif selected_module == "Perpindahan Panas Radiasi & Surya" and "Benda Hitam" in selected_submodule:
             res_df = calc_pp3_bendahitam(active_df, luas_pelat_bh, emisivitas_bh)
             res_df["Urutan Waktu"] = res_df["Waktu Pengamatan"].astype(str).str.extract(r"(\d+\.?\d*)")[0].astype(float)
             res_df = res_df.sort_values(["Urutan Waktu", "Nama Benda"]).drop(columns=["Urutan Waktu"]).reset_index(drop=True)
@@ -2004,7 +2004,7 @@ if app_mode == "Analisis Praktikum & Database":
                 fig2 = px.line(res_df, x="Waktu Pengamatan", y="Emisi Neto Qemisi (W)", color="Nama Benda", markers=True, title="Emisi Termal Neto (Stefan-Boltzmann)")
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
-        elif "PP3" in selected_module and "Solar PV" in selected_submodule:
+        elif selected_module == "Perpindahan Panas Radiasi & Surya" and "Solar PV" in selected_submodule:
             res_df = calc_pp3_solarpv(active_df, luas_pv_m2, t_stc_pv, gamma_pv)
 
             c1, c2, c3, c4 = st.columns(4)
