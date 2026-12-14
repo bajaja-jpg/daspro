@@ -1,7 +1,4 @@
-import ast
-import re
-
-code = '''import io
+import io
 import math
 import re
 import time
@@ -16,554 +13,317 @@ import streamlit as st
 
 st.set_page_config(
     page_title="Smart Measurement System",
-    page_icon="📊",
     layout="wide",
     initial_sidebar_state="expanded",
 )
 
-
 # ==============================================================================
-# 1. HELPER RENDER HTML AMAN (MENCEGAH KODE HTML TAMPIL SEBAGAI TEKS MENTAH)
+# GAYA ANTARMUKA DARK DASHBOARD (INDUSTRY MONITORING & LAB WORKBENCH)
 # ==============================================================================
-def render_html(raw_html: str) -> None:
-    """Membersihkan indentasi setiap baris sebelum dirender ke st.markdown agar
-    parser CommonMark tidak pernah menganggap blok HTML sebagai blok kode."""
-    cleaned = "\\n".join(line.strip() for line in raw_html.strip().splitlines() if line.strip())
-    st.markdown(cleaned, unsafe_allow_html=True)
+st.markdown(
+    """
+    <style>
+        /* Latar Utama & Tipografi */
+        .stApp, [data-testid="stAppViewContainer"] {
+            background-color: #0B0E14;
+            color: #E2E8F0;
+        }
+        [data-testid="stHeader"] {
+            background-color: rgba(11, 14, 20, 0.85);
+            backdrop-filter: blur(8px);
+        }
+        .block-container {
+            padding-top: 1.4rem;
+            padding-bottom: 2.2rem;
+            max-width: 1420px;
+        }
+        h1, h2, h3, h4, .stMarkdown h1, .stMarkdown h2, .stMarkdown h3 {
+            color: #F8FAFC !important;
+            letter-spacing: -0.01em;
+        }
+        p, label, .stCaption {
+            color: #94A3B8;
+        }
+
+        /* Sidebar Navigasi Gelap */
+        section[data-testid="stSidebar"] {
+            background-color: #10141D;
+            border-right: 1px solid #1E2638;
+        }
+        section[data-testid="stSidebar"] .block-container {
+            padding-top: 1.2rem;
+        }
+        .sidebar-brand {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 10px 12px 16px 12px;
+            margin-bottom: 12px;
+            border-bottom: 1px solid #1E2638;
+        }
+        .sidebar-brand-icon {
+            width: 38px;
+            height: 38px;
+            border-radius: 10px;
+            background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #FFFFFF;
+            font-weight: 800;
+            font-size: 1.05rem;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+            flex-shrink: 0;
+        }
+        .sidebar-brand-title {
+            font-size: 1.02rem;
+            font-weight: 700;
+            color: #F8FAFC;
+            line-height: 1.2;
+        }
+        .sidebar-brand-sub {
+            font-size: 0.76rem;
+            color: #64748B;
+            margin-top: 2px;
+        }
+
+        /* Header Utama Dashboard */
+        .lab-header {
+            background: linear-gradient(135deg, #131824 0%, #101520 100%);
+            border: 1px solid #20293C;
+            border-radius: 14px;
+            padding: 18px 24px;
+            margin-bottom: 1.1rem;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            flex-wrap: wrap;
+            gap: 12px;
+            box-shadow: 0 6px 24px rgba(0, 0, 0, 0.28);
+        }
+        .lab-title {
+            font-size: 1.5rem;
+            font-weight: 700;
+            color: #F8FAFC;
+            margin: 0;
+            letter-spacing: -0.015em;
+        }
+        .lab-subtitle {
+            font-size: 0.88rem;
+            color: #8B98B0;
+            margin: 4px 0 0 0;
+        }
+        .lab-authors {
+            font-size: 0.8rem;
+            color: #60A5FA;
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.28);
+            padding: 6px 12px;
+            border-radius: 999px;
+            font-weight: 600;
+        }
+
+        /* Banner Sub-Modul Aktif */
+        .submodule-banner {
+            background: linear-gradient(90deg, rgba(30, 58, 108, 0.45) 0%, #131824 100%);
+            border: 1px solid #243452;
+            border-left: 4px solid #3B82F6;
+            border-radius: 12px;
+            padding: 14px 18px;
+            margin-bottom: 1.0rem;
+        }
+        .submodule-banner-title {
+            font-size: 1.04rem;
+            font-weight: 700;
+            color: #F8FAFC;
+            margin: 0 0 3px 0;
+        }
+        .submodule-banner-desc {
+            font-size: 0.84rem;
+            color: #94A3B8;
+            margin: 0;
+        }
+
+        /* Efek Menu Terpilih Berubah Warna (Sidebar & Main Area) */
+        div[role="radiogroup"] > label > div:first-child {
+            display: none !important;
+        }
+        div[role="radiogroup"] > label {
+            background-color: #131824 !important;
+            border: 1px solid #20293C !important;
+            border-radius: 10px !important;
+            padding: 9px 14px !important;
+            margin-bottom: 6px !important;
+            color: #94A3B8 !important;
+            transition: all 0.22s ease !important;
+            cursor: pointer !important;
+        }
+        div[role="radiogroup"] > label:hover {
+            background-color: #182132 !important;
+            border-color: #30405E !important;
+            color: #F1F5F9 !important;
+        }
+        div[role="radiogroup"] > label:has(input:checked) {
+            background: linear-gradient(90deg, #1E427A 0%, #163059 100%) !important;
+            border: 1px solid #3B82F6 !important;
+            box-shadow: 0 0 14px rgba(59, 130, 246, 0.30) !important;
+            color: #FFFFFF !important;
+        }
+        div[role="radiogroup"] > label:has(input:checked) p,
+        div[role="radiogroup"] > label:has(input:checked) span,
+        div[role="radiogroup"] > label:has(input:checked) div {
+            color: #FFFFFF !important;
+            font-weight: 600 !important;
+        }
+
+        /* Penyesuaian khusus pill navigasi di dalam Sidebar */
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label {
+            background-color: transparent !important;
+            border: 1px solid transparent !important;
+            border-radius: 10px !important;
+            padding: 9px 12px !important;
+            margin-bottom: 4px !important;
+            width: 100% !important;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
+            background-color: rgba(59, 130, 246, 0.10) !important;
+            border-color: rgba(59, 130, 246, 0.22) !important;
+            color: #F8FAFC !important;
+        }
+        section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+            background: linear-gradient(90deg, #1D4ED8 0%, #1E3A8A 100%) !important;
+            border: 1px solid #60A5FA !important;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+            color: #FFFFFF !important;
+        }
+
+        /* Kartu KPI Metrik */
+        div[data-testid="stMetric"] {
+            background: linear-gradient(180deg, #151B28 0%, #111622 100%);
+            border: 1px solid #20293C;
+            border-radius: 14px;
+            padding: 14px 16px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.22);
+        }
+        div[data-testid="stMetricValue"] {
+            font-variant-numeric: tabular-nums;
+            font-size: 1.45rem;
+            font-weight: 700;
+            color: #F8FAFC !important;
+        }
+        div[data-testid="stMetricLabel"] {
+            font-size: 0.82rem;
+            color: #8B98B0 !important;
+        }
+
+        /* Pembungkus Kartu Grafik Plotly */
+        div[data-testid="stPlotlyChart"] {
+            background-color: #131824;
+            border: 1px solid #20293C;
+            border-radius: 14px;
+            padding: 10px 12px 4px 12px;
+            box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
+        }
+
+        /* Input, Selectbox, NumberInput, dan Tombol */
+        div[data-baseweb="select"] > div,
+        div[data-baseweb="input"] > div,
+        div[data-testid="stNumberInput"] > div > div {
+            background-color: #131824 !important;
+            border-color: #243046 !important;
+            color: #F1F5F9 !important;
+            border-radius: 10px !important;
+        }
+        button[kind="primary"] {
+            background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%) !important;
+            border: 1px solid #60A5FA !important;
+            color: #FFFFFF !important;
+            border-radius: 10px !important;
+            font-weight: 600 !important;
+            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.32) !important;
+            transition: all 0.2s ease !important;
+        }
+        button[kind="secondary"] {
+            background-color: #131824 !important;
+            border: 1px solid #243046 !important;
+            color: #CBD5E1 !important;
+            border-radius: 10px !important;
+            transition: all 0.2s ease !important;
+        }
+        button[kind="secondary"]:hover {
+            background-color: #192234 !important;
+            border-color: #3B82F6 !important;
+            color: #FFFFFF !important;
+        }
+
+        /* Kartu Sensor Simulasi dengan Efek Aktif */
+        .sensor-card {
+            border: 1px solid #20293C;
+            border-radius: 14px;
+            padding: 15px;
+            min-height: 128px;
+            background: #131824;
+            color: #CBD5E1;
+            margin-bottom: 8px;
+            transition: all 0.22s ease;
+        }
+        .sensor-card.active {
+            border: 1.5px solid #3B82F6;
+            background: linear-gradient(145deg, #19325C 0%, #131E36 100%);
+            box-shadow: 0 0 18px rgba(59, 130, 246, 0.26);
+            color: #FFFFFF;
+        }
+        .sensor-card-tag {
+            display: inline-block;
+            font-size: 0.7rem;
+            font-weight: 700;
+            color: #60A5FA;
+            background: rgba(59, 130, 246, 0.16);
+            border: 1px solid rgba(59, 130, 246, 0.30);
+            padding: 2px 8px;
+            border-radius: 999px;
+            margin-bottom: 8px;
+        }
+        .sensor-card.active .sensor-card-tag {
+            color: #FFFFFF;
+            background: #2563EB;
+            border-color: #60A5FA;
+        }
+        .sensor-card-title {
+            font-weight: 700;
+            font-size: 0.98rem;
+            color: #F8FAFC;
+            margin-bottom: 4px;
+        }
+        .sensor-card-desc {
+            font-size: 0.8rem;
+            color: #8B98B0;
+            line-height: 1.38;
+        }
+        .sensor-card.active .sensor-card-desc {
+            color: #CBD5E1;
+        }
+
+        /* Garis Pemisah & Footer */
+        hr {
+            border-color: #1E2638 !important;
+        }
+        .lab-footer {
+            text-align: center;
+            padding: 12px 0 4px 0;
+            color: #64748B;
+            font-size: 0.84rem;
+        }
+    </style>
+    """,
+    unsafe_allow_html=True,
+)
 
-
-def fmt_num(val, decimals: int = 2, suffix: str = "", comma_thousands: bool = False) -> str:
-    """Memformat angka secara aman tanpa menampilkan NaN atau Inf di antarmuka."""
-    if val is None or pd.isna(val) or np.isinf(val):
-        return "—"
-    fmt_spec = f",.{decimals}f" if comma_thousands else f".{decimals}f"
-    formatted = f"{float(val):{fmt_spec}}"
-    return f"{formatted} {suffix}".strip() if suffix else formatted
-
-
-# ==============================================================================
-# 2. SISTEM DESAIN & CSS GLOBAL (DARK INDUSTRIAL TELEMETRY UI)
-# ==============================================================================
-GLOBAL_CSS = """
-<style>
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap');
-
-:root {
-    --bg-canvas: #090d16;
-    --bg-sidebar: #0e1422;
-    --bg-card: #121a2d;
-    --bg-card-elevated: #172138;
-    --bg-input: #0d1322;
-    --border-subtle: #1e293b;
-    --border-accent: rgba(59, 130, 246, 0.55);
-    --text-primary: #f8fafc;
-    --text-secondary: #94a3b8;
-    --text-muted: #64748b;
-    --accent-blue: #3b82f6;
-    --accent-blue-dark: #1d4ed8;
-    --accent-emerald: #10b981;
-    --accent-amber: #f59e0b;
-}
-
-html, body, [class*="css"] {
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
-}
-
-/* Kanvas Utama */
-[data-testid="stAppViewContainer"] {
-    background:
-        radial-gradient(circle at 88% 8%, rgba(37, 99, 235, 0.09), transparent 36%),
-        radial-gradient(circle at 12% 92%, rgba(99, 102, 241, 0.06), transparent 40%),
-        var(--bg-canvas);
-    color: var(--text-primary);
-}
-
-[data-testid="stHeader"] {
-    background: rgba(9, 13, 22, 0.78);
-    backdrop-filter: blur(12px);
-}
-
-.block-container {
-    padding-top: 1.3rem;
-    padding-bottom: 2.5rem;
-    max-width: 1440px;
-}
-
-/* Sidebar */
-[data-testid="stSidebar"] {
-    background-color: var(--bg-sidebar);
-    border-right: 1px solid var(--border-subtle);
-}
-
-[data-testid="stSidebar"] .block-container {
-    padding-top: 1.1rem;
-}
-
-.sidebar-brand {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    padding: 4px 4px 14px 4px;
-    margin-bottom: 10px;
-    border-bottom: 1px solid var(--border-subtle);
-}
-
-.brand-icon-box {
-    width: 38px;
-    height: 38px;
-    border-radius: 10px;
-    background: linear-gradient(135deg, #60a5fa 0%, #2563eb 100%);
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    box-shadow: 0 4px 14px rgba(37, 99, 235, 0.42);
-    flex-shrink: 0;
-}
-
-.brand-title {
-    font-size: 1.02rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    line-height: 1.2;
-}
-
-.brand-subtitle {
-    font-size: 0.74rem;
-    color: var(--text-secondary);
-    margin-top: 2px;
-}
-
-.sidebar-section-label {
-    font-size: 0.70rem;
-    font-weight: 600;
-    text-transform: uppercase;
-    letter-spacing: 0.08em;
-    color: var(--text-muted);
-    margin: 14px 0 7px 4px;
-}
-
-/* Tombol Navigasi Sidebar (Kompatibel Lintas Versi Streamlit) */
-[data-testid="stSidebar"] div.stButton > button {
-    width: 100%;
-    justify-content: flex-start !important;
-    text-align: left !important;
-    border-radius: 10px !important;
-    padding: 0.54rem 0.82rem !important;
-    margin-bottom: 2px !important;
-    font-size: 0.84rem !important;
-    transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-[data-testid="stSidebar"] div.stButton > button p {
-    margin: 0 !important;
-    text-align: left !important;
-    line-height: 1.35 !important;
-}
-
-[data-testid="stSidebar"] div.stButton > button[kind="secondary"],
-[data-testid="stSidebar"] div.stButton > button[data-testid="baseButton-secondary"],
-[data-testid="stSidebar"] div.stButton > button[data-testid="stBaseButton-secondary"] {
-    background: transparent !important;
-    border: 1px solid transparent !important;
-    color: var(--text-secondary) !important;
-    font-weight: 500 !important;
-}
-
-[data-testid="stSidebar"] div.stButton > button[kind="secondary"]:hover,
-[data-testid="stSidebar"] div.stButton > button[data-testid="baseButton-secondary"]:hover,
-[data-testid="stSidebar"] div.stButton > button[data-testid="stBaseButton-secondary"]:hover {
-    background: rgba(59, 130, 246, 0.11) !important;
-    border-color: rgba(59, 130, 246, 0.24) !important;
-    color: var(--text-primary) !important;
-    transform: translateX(3px);
-}
-
-[data-testid="stSidebar"] div.stButton > button[kind="primary"],
-[data-testid="stSidebar"] div.stButton > button[data-testid="baseButton-primary"],
-[data-testid="stSidebar"] div.stButton > button[data-testid="stBaseButton-primary"] {
-    background: linear-gradient(90deg, rgba(37, 99, 235, 0.36) 0%, rgba(29, 78, 216, 0.16) 100%) !important;
-    border: 1px solid var(--border-accent) !important;
-    color: #ffffff !important;
-    font-weight: 600 !important;
-    box-shadow: 0 0 18px rgba(59, 130, 246, 0.20), inset 3px 0 0 var(--accent-blue) !important;
-}
-
-/* Tombol Area Utama (Sumber Data, Sensor, Aksi) */
-section.main div.stButton > button,
-[data-testid="stMain"] div.stButton > button {
-    border-radius: 10px !important;
-    font-size: 0.84rem !important;
-    transition: all 0.22s cubic-bezier(0.4, 0, 0.2, 1) !important;
-}
-
-section.main div.stButton > button[kind="secondary"],
-section.main div.stButton > button[data-testid="baseButton-secondary"],
-section.main div.stButton > button[data-testid="stBaseButton-secondary"],
-[data-testid="stMain"] div.stButton > button[kind="secondary"],
-[data-testid="stMain"] div.stButton > button[data-testid="baseButton-secondary"],
-[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-secondary"] {
-    background-color: var(--bg-card) !important;
-    border: 1px solid var(--border-subtle) !important;
-    color: var(--text-secondary) !important;
-}
-
-section.main div.stButton > button[kind="secondary"]:hover,
-section.main div.stButton > button[data-testid="baseButton-secondary"]:hover,
-section.main div.stButton > button[data-testid="stBaseButton-secondary"]:hover,
-[data-testid="stMain"] div.stButton > button[kind="secondary"]:hover,
-[data-testid="stMain"] div.stButton > button[data-testid="baseButton-secondary"]:hover,
-[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-secondary"]:hover {
-    background-color: var(--bg-card-elevated) !important;
-    border-color: var(--accent-blue) !important;
-    color: var(--text-primary) !important;
-}
-
-section.main div.stButton > button[kind="primary"],
-section.main div.stButton > button[data-testid="baseButton-primary"],
-section.main div.stButton > button[data-testid="stBaseButton-primary"],
-[data-testid="stMain"] div.stButton > button[kind="primary"],
-[data-testid="stMain"] div.stButton > button[data-testid="baseButton-primary"],
-[data-testid="stMain"] div.stButton > button[data-testid="stBaseButton-primary"] {
-    background: linear-gradient(135deg, #2563eb 0%, #1d4ed8 100%) !important;
-    border: 1px solid #60a5fa !important;
-    color: #ffffff !important;
-    font-weight: 600 !important;
-    box-shadow: 0 4px 16px rgba(37, 99, 235, 0.34) !important;
-}
-
-/* Top Command Header */
-.top-bar {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 12px;
-    background: linear-gradient(180deg, rgba(23, 33, 56, 0.88) 0%, rgba(15, 23, 42, 0.88) 100%);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    padding: 15px 20px;
-    margin-bottom: 0.95rem;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05);
-}
-
-.top-bar-title {
-    font-size: 1.38rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0;
-    letter-spacing: -0.015em;
-}
-
-.top-bar-sub {
-    font-size: 0.83rem;
-    color: var(--text-secondary);
-    margin: 3px 0 0 0;
-}
-
-.top-bar-right {
-    display: flex;
-    align-items: center;
-    flex-wrap: wrap;
-    gap: 9px;
-}
-
-.status-pill {
-    display: inline-flex;
-    align-items: center;
-    gap: 7px;
-    background: #0b1120;
-    border: 1px solid var(--border-subtle);
-    border-radius: 999px;
-    padding: 6px 13px;
-    font-size: 0.78rem;
-    color: #cbd5e1;
-}
-
-.status-dot {
-    width: 8px;
-    height: 8px;
-    border-radius: 50%;
-    background: var(--accent-emerald);
-    box-shadow: 0 0 8px var(--accent-emerald);
-}
-
-.author-chip {
-    background: rgba(59, 130, 246, 0.14);
-    border: 1px solid rgba(59, 130, 246, 0.35);
-    color: #93c5fd;
-    border-radius: 999px;
-    padding: 6px 13px;
-    font-size: 0.77rem;
-    font-weight: 600;
-}
-
-/* Banner Deskripsi Sub-Modul */
-.submodule-banner {
-    background: linear-gradient(90deg, rgba(30, 58, 138, 0.24) 0%, rgba(18, 26, 45, 0.82) 100%);
-    border: 1px solid rgba(59, 130, 246, 0.28);
-    border-left: 4px solid var(--accent-blue);
-    border-radius: 12px;
-    padding: 12px 18px;
-    margin-bottom: 0.95rem;
-}
-
-.submodule-banner-title {
-    font-size: 0.96rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin: 0 0 3px 0;
-}
-
-.submodule-banner-desc {
-    font-size: 0.82rem;
-    color: var(--text-secondary);
-    margin: 0;
-    line-height: 1.45;
-}
-
-/* Bento Grid KPI Cards */
-.kpi-grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
-    gap: 13px;
-    margin-bottom: 1.05rem;
-}
-
-.kpi-card {
-    background: linear-gradient(180deg, #152038 0%, #10182b 100%);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    padding: 15px 17px;
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 6px 16px rgba(0, 0, 0, 0.22);
-    transition: border-color 0.22s ease, transform 0.22s ease;
-}
-
-.kpi-card:hover {
-    border-color: rgba(59, 130, 246, 0.45);
-    transform: translateY(-2px);
-}
-
-.kpi-header {
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    color: var(--text-secondary);
-    font-size: 0.80rem;
-    font-weight: 500;
-    margin-bottom: 8px;
-}
-
-.kpi-value {
-    font-size: 1.58rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    font-variant-numeric: tabular-nums;
-    line-height: 1.15;
-    margin-bottom: 9px;
-}
-
-.kpi-footer {
-    display: flex;
-    align-items: center;
-    gap: 8px;
-    font-size: 0.75rem;
-    color: var(--text-muted);
-}
-
-.kpi-badge-green {
-    background: rgba(16, 185, 129, 0.14);
-    border: 1px solid rgba(16, 185, 129, 0.32);
-    color: #34d399;
-    padding: 2px 8px;
-    border-radius: 6px;
-    font-weight: 600;
-}
-
-.kpi-badge-blue {
-    background: rgba(59, 130, 246, 0.15);
-    border: 1px solid rgba(59, 130, 246, 0.35);
-    color: #60a5fa;
-    padding: 2px 8px;
-    border-radius: 6px;
-    font-weight: 600;
-}
-
-.kpi-badge-amber {
-    background: rgba(245, 158, 11, 0.15);
-    border: 1px solid rgba(245, 158, 11, 0.35);
-    color: #fbbf24;
-    padding: 2px 8px;
-    border-radius: 6px;
-    font-weight: 600;
-}
-
-/* Panel Status Telemetri Samping */
-.status-panel {
-    background: var(--bg-card);
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    padding: 15px 16px;
-    height: 100%;
-}
-
-.status-panel-title {
-    font-size: 0.92rem;
-    font-weight: 700;
-    color: var(--text-primary);
-    margin-bottom: 11px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-}
-
-.status-item {
-    background: #0b1120;
-    border: 1px solid var(--border-subtle);
-    border-radius: 10px;
-    padding: 10px 12px;
-    margin-bottom: 8px;
-    display: flex;
-    justify-content: space-between;
-    align-items: center;
-    gap: 8px;
-}
-
-.status-item:last-child {
-    margin-bottom: 0;
-}
-
-.status-item-label {
-    font-size: 0.81rem;
-    font-weight: 600;
-    color: #e2e8f0;
-}
-
-.status-item-sub {
-    font-size: 0.72rem;
-    color: var(--text-muted);
-    margin-top: 2px;
-}
-
-.status-item-val {
-    font-size: 0.84rem;
-    font-weight: 700;
-    color: #34d399;
-    font-variant-numeric: tabular-nums;
-    white-space: nowrap;
-}
-
-/* Kartu Kanal Sensor di Mode Simulasi */
-.sensor-card {
-    border: 1px solid var(--border-subtle);
-    border-radius: 14px;
-    padding: 14px 15px;
-    min-height: 124px;
-    background: var(--bg-card);
-    color: var(--text-primary);
-    margin-bottom: 8px;
-    transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
-}
-
-.sensor-card.active {
-    border: 1.5px solid var(--accent-blue);
-    background: linear-gradient(145deg, rgba(37, 99, 235, 0.25) 0%, rgba(18, 26, 45, 0.96) 100%);
-    box-shadow: 0 0 22px rgba(59, 130, 246, 0.24);
-}
-
-.sensor-card-tag {
-    display: inline-block;
-    font-size: 0.69rem;
-    font-weight: 600;
-    color: #60a5fa;
-    background: rgba(59, 130, 246, 0.16);
-    border: 1px solid rgba(59, 130, 246, 0.3);
-    padding: 2px 8px;
-    border-radius: 6px;
-    margin-bottom: 7px;
-}
-
-.sensor-card.active .sensor-card-tag {
-    background: #2563eb;
-    color: #ffffff;
-    border-color: #60a5fa;
-}
-
-.sensor-card-title {
-    font-weight: 700;
-    font-size: 0.96rem;
-    color: var(--text-primary);
-    margin-bottom: 4px;
-}
-
-.sensor-card-desc {
-    font-size: 0.78rem;
-    color: var(--text-secondary);
-    line-height: 1.38;
-}
-
-/* Tab & Input Widgets */
-div[data-baseweb="tab-list"] {
-    gap: 8px;
-    background-color: transparent;
-    border-bottom: 1px solid var(--border-subtle);
-    margin-bottom: 0.9rem;
-}
-
-button[data-baseweb="tab"] {
-    background-color: var(--bg-card) !important;
-    border: 1px solid var(--border-subtle) !important;
-    border-bottom: none !important;
-    border-radius: 10px 10px 0 0 !important;
-    color: var(--text-secondary) !important;
-    padding: 8px 16px !important;
-    font-weight: 500 !important;
-}
-
-button[data-baseweb="tab"][aria-selected="true"] {
-    background-color: var(--bg-card-elevated) !important;
-    border-color: var(--border-accent) !important;
-    color: #ffffff !important;
-    font-weight: 600 !important;
-}
-
-div[data-baseweb="select"] > div,
-div[data-baseweb="input"] > div {
-    background-color: var(--bg-input) !important;
-    border-color: var(--border-subtle) !important;
-    color: var(--text-primary) !important;
-    border-radius: 10px !important;
-}
-
-div[data-testid="stDataFrame"],
-div[data-testid="stDataEditor"] {
-    border: 1px solid var(--border-subtle);
-    border-radius: 12px;
-    overflow: hidden;
-}
-
-hr {
-    border-color: var(--border-subtle) !important;
-}
-
-.lab-footer {
-    text-align: center;
-    padding: 12px 0 4px 0;
-    color: var(--text-muted);
-    font-size: 0.80rem;
-}
-</style>
-"""
-
-render_html(GLOBAL_CSS)
-
-
-# ==============================================================================
-# 3. KONFIGURASI GOOGLE SPREADSHEET & PARSER DATA MULTI-BLOK
-# ==============================================================================
 DEFAULT_GSHEET_URL = (
     "https://docs.google.com/spreadsheets/d/1WtZzNoRbFieGRijHyLtDKBjFnxPu56XXmb1_nt034dA/edit?usp=sharing"
 )
 
+# Daftar 13 Tab Resmi sesuai Database Smart Measurement System yang telah diperbarui
 ALL_GSHEET_TABS = [
     "Data Pengukuran",
     "Konversi Satuan",
@@ -580,6 +340,7 @@ ALL_GSHEET_TABS = [
     "3. Perpindahan Panas Radiasi - Solar PV",
 ]
 
+# Pemetaan otomatis apabila pengguna masih mengetik nama tab versi lama
 LEGACY_SHEET_ALIASES = {
     "MF1 Venturi": "1. Pengukuran Laju Aliran dengan Venturi",
     "MF2 Rugi Pipa Material": "2. Pengujian Rugi-Rugi Aliran pada Pipa - Material",
@@ -594,6 +355,7 @@ LEGACY_SHEET_ALIASES = {
     "PP3 Radiasi Solar PV": "3. Perpindahan Panas Radiasi - Solar PV",
 }
 
+# Pemetaan kompatibilitas apabila pengguna mengunggah file CSV/Excel versi lama
 LEGACY_COLUMN_ALIASES = {
     "Kecepatan_Pompa_rpm": "Kecepatan Pompa (rpm)",
     "Q_Orifice_m3s": "Debit Orifice (m³/s)",
@@ -648,6 +410,9 @@ LEGACY_COLUMN_ALIASES = {
 }
 
 
+# ==============================================================================
+# 1. PARSER GOOGLE SPREADSHEET & PEMBERSIH STRUKTUR MULTI-BLOK DATABASE
+# ==============================================================================
 def extract_gsheet_id(url_or_id: str) -> str:
     s = str(url_or_id).strip()
     match = re.search(r"/spreadsheets/d/([a-zA-Z0-9-_]+)", s)
@@ -666,26 +431,28 @@ def build_direct_gsheet_url(url_or_id: str) -> str:
 
 
 def detect_indonesian_locale(df: pd.DataFrame) -> bool:
+    """Mendeteksi apakah kolom string menggunakan koma desimal dan titik ribuan."""
     comma_decimal_count = 0
     dot_decimal_count = 0
     for col in df.columns:
         if df[col].dtype == object:
             for val in df[col].dropna().astype(str):
-                s = val.strip().replace("\\xa0", "").replace(" ", "")
-                if re.match(r"^[+-]?\\d{1,3}(\\.\\d{3})*,\\d+$", s) or re.match(r"^[+-]?\\d+,\\d+$", s):
+                s = val.strip().replace("\xa0", "").replace(" ", "")
+                if re.match(r"^[+-]?\d{1,3}(\.\d{3})*,\d+$", s) or re.match(r"^[+-]?\d+,\d+$", s):
                     comma_decimal_count += 1
-                elif re.match(r"^[+-]?\\d+\\.\\d+$", s) and not re.match(r"^[+-]?[1-9]\\d{0,2}(\\.\\d{3})+$", s):
+                elif re.match(r"^[+-]?\d+\.\d+$", s) and not re.match(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$", s):
                     dot_decimal_count += 1
     return comma_decimal_count > 0 and comma_decimal_count >= dot_decimal_count
 
 
 def parse_locale_number(val, is_id_locale: bool = False) -> float:
+    """Mengonversi teks angka berformat Indonesia ('1.200', '77,18') maupun internasional ke float."""
     if pd.isna(val):
         return np.nan
     if isinstance(val, (int, float, np.number)):
         return float(val)
 
-    s = str(val).strip().replace("\\xa0", "").replace(" ", "")
+    s = str(val).strip().replace("\xa0", "").replace(" ", "")
     if s == "" or s.lower() in {"nan", "none", "null", "-", "#n/a", "#value!", "#ref!", "#div/0!"}:
         return np.nan
 
@@ -698,12 +465,17 @@ def parse_locale_number(val, is_id_locale: bool = False) -> float:
         else:
             s = s.replace(",", "")
     elif has_comma and not has_dot:
-        s = s.replace(",", "") if s.count(",") > 1 else s.replace(",", ".")
+        if s.count(",") > 1:
+            s = s.replace(",", "")
+        else:
+            s = s.replace(",", ".")
     elif has_dot and not has_comma:
-        if is_id_locale and re.match(r"^[+-]?\\d{1,3}(\\.\\d{3})+$", s):
-            s = s.replace(".", "")
-        elif not is_id_locale and re.match(r"^[+-]?[1-9]\\d{0,2}(\\.\\d{3})+$", s):
-            s = s.replace(".", "")
+        if is_id_locale:
+            if re.match(r"^[+-]?\d{1,3}(\.\d{3})+$", s):
+                s = s.replace(".", "")
+        else:
+            if re.match(r"^[+-]?[1-9]\d{0,2}(\.\d{3})+$", s):
+                s = s.replace(".", "")
 
     try:
         return float(s)
@@ -712,12 +484,19 @@ def parse_locale_number(val, is_id_locale: bool = False) -> float:
 
 
 def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
+    """
+    Memisahkan struktur multi-tabel pada Database Smart Measurement System terbaru:
+    1) Tabel Data Pengukuran Mentah (bagian atas)
+    2) Blok Parameter & Nilai konstanta perangkat (samping kanan atau bawah)
+    3) Mengabaikan duplikasi tabel hasil kalkulasi referensi di baris bawah (header 'No' ke-2)
+    """
     if df_raw is None or df_raw.empty:
         return pd.DataFrame(), {}
 
     raw = df_raw.copy()
     raw.columns = [LEGACY_COLUMN_ALIASES.get(str(c).strip(), str(c).strip()) for c in raw.columns]
 
+    # Ekstrak pasangan Parameter -> Nilai apabila berada di kolom samping (format Google Sheet gviz)
     extracted_params = {}
     if "Parameter" in raw.columns and "Nilai" in raw.columns:
         for p_name, p_val in zip(raw["Parameter"], raw["Nilai"]):
@@ -727,6 +506,7 @@ def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
                 if not pd.isna(num_v):
                     extracted_params[p_str] = num_v
 
+    # Potong baris sebelum tabel referensi kedua (header "No" kedua) atau blok "Parameter" di bawah
     first_col = raw.columns[0]
     cut_idx = len(raw)
     for idx, val in enumerate(raw[first_col]):
@@ -734,6 +514,7 @@ def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
         if idx > 0 and cell_str in {"No", "Parameter"}:
             cut_idx = idx
             break
+        # Cek pula bila blok Parameter diletakkan di bagian bawah CSV
         if cell_str == "Parameter":
             for sub_idx in range(idx + 1, len(raw)):
                 p_name = str(raw.iloc[sub_idx, 0]).strip() if not pd.isna(raw.iloc[sub_idx, 0]) else ""
@@ -746,9 +527,11 @@ def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
             break
 
     data_part = raw.iloc[:cut_idx].copy()
+
+    # Hapus kolom kosong (Unnamed) serta kolom Parameter/Nilai dari tabel data utama
     drop_cols = [
         c for c in data_part.columns
-        if re.match(r"^Unnamed:\\s*\\d+$", str(c), flags=re.IGNORECASE)
+        if re.match(r"^Unnamed:\s*\d+$", str(c), flags=re.IGNORECASE)
         or str(c).strip() in {"Parameter", "Nilai"}
     ]
     data_part = data_part.drop(columns=drop_cols, errors="ignore")
@@ -759,7 +542,8 @@ def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
 
     for col in data_part.columns:
         if col in text_cols:
-            cleaned_text = data_part[col].fillna("").astype(str).str.strip().str.replace("_", " ", regex=False)
+            cleaned_text = data_part[col].fillna("").astype(str).str.strip()
+            cleaned_text = cleaned_text.str.replace("_", " ", regex=False)
             data_part[col] = cleaned_text
             continue
 
@@ -776,14 +560,8 @@ def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
         else:
             data_part[col] = data_part[col].fillna("").astype(str).str.strip().str.replace("_", " ", regex=False)
 
-    # Hapus baris kosong total pada kolom data utama, lalu rapikan penomoran 'No'
-    non_no_cols = [c for c in data_part.columns if c != "No"]
-    if non_no_cols:
-        mask_has_data = data_part[non_no_cols].replace("", np.nan).notna().any(axis=1)
-        data_part = data_part[mask_has_data].reset_index(drop=True)
-
-    if "No" in data_part.columns and not data_part.empty:
-        data_part["No"] = list(range(1, len(data_part) + 1))
+    if "No" in data_part.columns and pd.api.types.is_numeric_dtype(data_part["No"]):
+        data_part = data_part[data_part["No"].notna()].reset_index(drop=True)
 
     return data_part, extracted_params
 
@@ -794,6 +572,7 @@ def sanitize_dataframe(df: pd.DataFrame, text_cols=None) -> pd.DataFrame:
 
 
 def load_google_sheet(url: str, sheet_name: str, text_cols=None):
+    """Mengambil data tab Google Spreadsheet publik beserta kamus Parameter perangkatnya."""
     sheet_id = extract_gsheet_id(url)
     if not sheet_id:
         raise ValueError("Tautan atau ID Google Spreadsheet tidak valid.")
@@ -841,6 +620,7 @@ def safe_div(num, den):
 
 
 def water_properties(temp_c: float):
+    """Interpolasi densitas (kg/m³) dan viskositas kinematik (m²/s) air pada 20–40 °C."""
     t_grid = np.array([20.0, 25.0, 30.0, 35.0, 40.0])
     rho_grid = np.array([998.2, 997.0, 995.6, 994.0, 992.2])
     nu_grid = np.array([1.004e-6, 0.890e-6, 0.801e-6, 0.724e-6, 0.658e-6])
@@ -849,91 +629,54 @@ def water_properties(temp_c: float):
 
 
 def air_density(temp_c: float, p_atm_kpa: float = 98.8, r_gas: float = 287.05) -> float:
+    """Densitas udara (kg/m³) berdasarkan persamaan gas ideal ρ = P_atm / (R · T)."""
     t_val = 27.5 if pd.isna(temp_c) else float(temp_c)
     return (p_atm_kpa * 1000.0) / (r_gas * (t_val + 273.15))
 
 
-# ==============================================================================
-# 4. KOMPONEN VISUAL GRAFIK & KARTU TELEMETRI
-# ==============================================================================
-def style_plotly(fig: go.Figure, height: int = 370, area_fill: bool = False) -> go.Figure:
+def style_plotly(fig: go.Figure, height: int = 390) -> go.Figure:
+    dark_color_map = {
+        "#30628c": "#4B8BF5",
+        "#1d4ed8": "#38BDF8",
+        "#0f766e": "#2DD4BF",
+        "#b91c1c": "#F87171",
+        "#b45309": "#FBBF24",
+        "#d97706": "#FBBF24",
+        "#ea580c": "#FB923C",
+        "#0284c7": "#22D3EE",
+    }
+    for trace in fig.data:
+        if hasattr(trace, "line") and getattr(trace.line, "color", None):
+            c_low = str(trace.line.color).lower()
+            if c_low in dark_color_map:
+                trace.line.color = dark_color_map[c_low]
+
     fig.update_layout(
         template="plotly_dark",
+        paper_bgcolor="#131824",
+        plot_bgcolor="#131824",
+        colorway=["#4B8BF5", "#22D3EE", "#8B5CF6", "#10B981", "#F59E0B", "#EC4899"],
         height=height,
-        paper_bgcolor="#121a2d",
-        plot_bgcolor="#0c1220",
-        margin=dict(l=18, r=18, t=50, b=18),
-        font=dict(family="Inter, sans-serif", size=12, color="#cbd5e1"),
-        title=dict(font=dict(size=14, color="#f8fafc"), x=0.02),
+        margin=dict(l=16, r=16, t=52, b=16),
+        font=dict(size=12, color="#CBD5E1"),
+        title=dict(font=dict(size=14, color="#F8FAFC")),
         legend=dict(
             orientation="h",
             yanchor="bottom",
             y=1.02,
             xanchor="right",
             x=1.0,
+            font=dict(color="#CBD5E1"),
             bgcolor="rgba(0,0,0,0)",
-            font=dict(size=11, color="#94a3b8"),
         ),
-        colorway=["#3b82f6", "#818cf8", "#22d3ee", "#34d399", "#f59e0b", "#f472b6"],
     )
-    fig.update_xaxes(
-        showgrid=True,
-        gridcolor="rgba(148, 163, 184, 0.10)",
-        zeroline=False,
-        linecolor="#1e293b",
-        tickfont=dict(color="#94a3b8"),
-    )
-    fig.update_yaxes(
-        showgrid=True,
-        gridcolor="rgba(148, 163, 184, 0.10)",
-        zeroline=False,
-        linecolor="#1e293b",
-        tickfont=dict(color="#94a3b8"),
-    )
-    if area_fill and len(fig.data) == 1:
-        fig.update_traces(
-            fill="tozeroy",
-            fillcolor="rgba(59, 130, 246, 0.15)",
-            line=dict(color="#3b82f6", width=2.5),
-        )
+    fig.update_xaxes(showgrid=True, gridcolor="#1F293B", zeroline=False, color="#94A3B8")
+    fig.update_yaxes(showgrid=True, gridcolor="#1F293B", zeroline=False, color="#94A3B8")
     return fig
 
 
-def render_kpi_cards(cards: list) -> None:
-    html_items = []
-    for c in cards:
-        badge_cls = c.get("badge_cls", "kpi-badge-green")
-        icon = c.get("icon", "◈")
-        html_items.append(
-            f'<div class="kpi-card">'
-            f'<div class="kpi-header"><span>{icon} &nbsp;{c["label"]}</span><span style="color:#475569;">⋮</span></div>'
-            f'<div class="kpi-value">{c["value"]}</div>'
-            f'<div class="kpi-footer"><span class="{badge_cls}">{c["badge"]}</span><span>{c["sub"]}</span></div>'
-            f'</div>'
-        )
-    render_html(f'<div class="kpi-grid">{"".join(html_items)}</div>')
-
-
-def render_status_panel(title: str, tag: str, items: list) -> None:
-    rows_html = []
-    for it in items:
-        val_color = it.get("color", "#34d399")
-        rows_html.append(
-            f'<div class="status-item">'
-            f'<div><div class="status-item-label">{it["label"]}</div><div class="status-item-sub">{it["sub"]}</div></div>'
-            f'<div class="status-item-val" style="color:{val_color};">{it["val"]}</div>'
-            f'</div>'
-        )
-    render_html(
-        f'<div class="status-panel">'
-        f'<div class="status-panel-title"><span>{title}</span>'
-        f'<span style="font-size:0.75rem;color:#60a5fa;font-weight:600;">{tag}</span></div>'
-        f'{"".join(rows_html)}'
-        f'</div>'
-    )
-
-
 def filter_weir_subdataset(df: pd.DataFrame, weir_mode: str) -> pd.DataFrame:
+    """Memfilter dataset Saluran Terbuka sesuai pilihan sub-modul Bendung Persegi atau Segitiga V."""
     if df is None or df.empty or "Jenis Bendung" not in df.columns:
         return df
     jenis_lower = df["Jenis Bendung"].astype(str).str.strip().str.lower()
@@ -945,7 +688,7 @@ def filter_weir_subdataset(df: pd.DataFrame, weir_mode: str) -> pd.DataFrame:
 
 
 # ==============================================================================
-# 5. DATASET STANDAR PRAKTIKUM (SELARAS DENGAN 13 TAB SPREADSHEET TERBARU)
+# 2. DATASET STANDAR PRAKTIKUM (SELARAS DENGAN 13 TAB SPREADSHEET TERBARU)
 # ==============================================================================
 def get_builtin_data(tab_name: str, weir_filter: str = None) -> pd.DataFrame:
     if tab_name == "Data Pengukuran":
@@ -1133,7 +876,7 @@ def get_builtin_data(tab_name: str, weir_filter: str = None) -> pd.DataFrame:
 
 
 # ==============================================================================
-# 6. FUNGSI KALKULASI TEKNIK (8 MODUL PRAKTIKUM)
+# 3. FUNGSI KALKULASI TEKNIK (SELARAS DENGAN RUMUS DATABASE TERBARU)
 # ==============================================================================
 def process_monitoring_umum(df: pd.DataFrame) -> pd.DataFrame:
     out = df.copy()
@@ -1156,6 +899,10 @@ def process_monitoring_umum(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def calc_mf1_venturi(df: pd.DataFrame, d1_m: float, d2_m: float, cd_venturi: float, rho_air: float = 997.0) -> pd.DataFrame:
+    """
+    Perhitungan laju aliran Venturimeter sesuai Database Smart Measurement System terbaru:
+    D1 = 0.032 m, D2 = 0.023 m, Cd = 0.98, rho = 997 kg/m³, g = 9.81 m/s².
+    """
     out = df.copy()
     g = 9.81
     a1 = math.pi * (d1_m ** 2) / 4.0
@@ -1257,6 +1004,10 @@ def calc_mf3_fan_venturi(
     p_atm_kpa: float = 98.8,
     cosphi: float = 1.0,
 ) -> pd.DataFrame:
+    """
+    Perhitungan Performa Fan menggunakan Tabung Venturi sesuai Database terbaru:
+    d1 = 0.145 m, d2 = 0.0949 m, α·ε = 1.05, P_atm = 98.8 kPa, R = 287.05 J/kg·K.
+    """
     out = df.copy()
     a1 = math.pi * (d1_m ** 2) / 4.0
     a2 = math.pi * (d2_m ** 2) / 4.0
@@ -1294,6 +1045,10 @@ def calc_mf3_fan_pitot(
     p_atm_kpa: float = 98.8,
     mu_udara: float = 1.85e-5,
 ) -> pd.DataFrame:
+    """
+    Perhitungan Distribusi Kecepatan & Debit Fan menggunakan Tabung Pitot sesuai Database terbaru:
+    d = 0.095 m, A = 0.00708822 m², P_atm = 98.8 kPa, μ = 1.85e-05 Pa·s.
+    """
     out = df.copy()
     area_saluran = math.pi * (d_saluran_m ** 2) / 4.0
 
@@ -1319,6 +1074,10 @@ def calc_mf3_fan_pitot(
 
 
 def calc_mf4_bendung_persegi(df: pd.DataFrame, lebar_b_default: float = 0.05, g: float = 9.81) -> pd.DataFrame:
+    """
+    Kalkulasi khusus Sub-Modul Bendung Persegi (Rectangular Weir):
+    Q_teori = (2/3) * B * sqrt(2*g) * H^(3/2)
+    """
     out = filter_weir_subdataset(df, "persegi")
     if out.empty:
         return out
@@ -1345,6 +1104,10 @@ def calc_mf4_bendung_persegi(df: pd.DataFrame, lebar_b_default: float = 0.05, g:
 
 
 def calc_mf4_bendung_segitiga(df: pd.DataFrame, setengah_sudut_default: float = 30.0, g: float = 9.81) -> pd.DataFrame:
+    """
+    Kalkulasi khusus Sub-Modul Bendung Segitiga V (V-Notch Weir):
+    Q_teori = (8/15) * tan(α) * sqrt(2*g) * H^(5/2)
+    """
     out = filter_weir_subdataset(df, "segitiga")
     if out.empty:
         return out
@@ -1372,6 +1135,10 @@ def calc_mf4_bendung_segitiga(df: pd.DataFrame, setengah_sudut_default: float = 
 
 
 def calc_pp1_konduksi(df: pd.DataFrame, panjang_m: float = 0.0817, lebar_m: float = 0.0798, dx_m: float = 0.005) -> pd.DataFrame:
+    """
+    Konduksi aksial 1D spesimen pelat sesuai Database terbaru:
+    P = 0.0817 m, L = 0.0798 m, Δx = 0.005 m, A = 0.00651966 m².
+    """
     out = df.copy()
     A = panjang_m * lebar_m
 
@@ -1403,6 +1170,10 @@ def calc_pp2_konveksi(
     rho_air: float = 997.0,
     cp_air: float = 4184.0,
 ) -> pd.DataFrame:
+    """
+    Penukar kalor pipa ganda sesuai Database terbaru:
+    Di = 0.0127 m, L = 1.0 m, As = π·Di·L = 0.0398982 m², ρ = 997 kg/m³, cp = 4184 J/kg·°C.
+    """
     out = df.copy()
     area_he_m2 = math.pi * diameter_dalam_m * panjang_efektif_m
     gpm_to_m3s = 6.309e-5
@@ -1516,12 +1287,10 @@ def calc_pp3_solarpv(df: pd.DataFrame, luas_pv_m2: float = 0.35, t_stc: float = 
 
 
 # ==============================================================================
-# 7. PEMETAAN 8 MODUL PRAKTIKUM & SUB-MODUL
+# 4. PEMETAAN MODUL & PEMISAHAN SUB-MODUL TERBARU
 # ==============================================================================
 MODULE_CONFIG = {
     "0. Monitoring & Konversi Satuan": {
-        "icon": "⊞",
-        "short_label": "Monitoring & Konversi",
         "submodules": {
             "Data Pengukuran Utama": {
                 "default_sheet": "Data Pengukuran",
@@ -1535,11 +1304,9 @@ MODULE_CONFIG = {
                 "text_cols": ["Waktu Aktual"],
                 "required_cols": ["Suhu (°C)", "Suhu (°F)", "Suhu (K)", "Tekanan (Pa)", "Tekanan (kPa)", "Tekanan (bar)"],
             },
-        },
+        }
     },
     "Pengukuran Laju Aliran (Venturi & Orifice)": {
-        "icon": "≋",
-        "short_label": "Laju Aliran Venturi",
         "submodules": {
             "Pengukuran Laju Aliran dengan Venturi": {
                 "default_sheet": "1. Pengukuran Laju Aliran dengan Venturi",
@@ -1547,11 +1314,9 @@ MODULE_CONFIG = {
                 "text_cols": [],
                 "required_cols": ["Kecepatan Pompa (rpm)", "Debit Orifice (m³/s)", "Beda Tinggi Venturi (m)"],
             }
-        },
+        }
     },
     "Pengujian Rugi-Rugi Aliran pada Pipa": {
-        "icon": "⫶",
-        "short_label": "Rugi Aliran Pipa",
         "submodules": {
             "Rugi Mayor — Variasi Material Pipa": {
                 "default_sheet": "2. Pengujian Rugi-Rugi Aliran pada Pipa - Material",
@@ -1565,11 +1330,9 @@ MODULE_CONFIG = {
                 "text_cols": ["Jenis Pipa"],
                 "required_cols": ["Jenis Pipa", "Bukaan Katup (°)", "Debit Aliran (m³/s)", "Tekanan Masuk P1 (bar)", "Tekanan Keluar P2 (bar)"],
             },
-        },
+        }
     },
     "Karakteristik Fan Sentrifugal": {
-        "icon": "❁",
-        "short_label": "Karakteristik Fan",
         "submodules": {
             "Pengukuran Menggunakan Venturi": {
                 "default_sheet": "3. Fan - Venturi",
@@ -1583,11 +1346,9 @@ MODULE_CONFIG = {
                 "text_cols": ["Kondisi Katup"],
                 "required_cols": ["Suhu Udara (°C)", "Beda Tekanan Pitot ΔP (kPa)", "Putaran Fan (rpm)", "Posisi Pitot Y (cm)", "Kondisi Katup"],
             },
-        },
+        }
     },
     "Pengukuran Aliran Tunak di Saluran Terbuka": {
-        "icon": "≈",
-        "short_label": "Saluran Terbuka",
         "submodules": {
             "Bendung Persegi (Rectangular Weir)": {
                 "default_sheet": "4. Pengukuran Aliran Tunak di Saluran Terbuka",
@@ -1603,11 +1364,9 @@ MODULE_CONFIG = {
                 "text_cols": ["Jenis Bendung"],
                 "required_cols": ["Jenis Bendung", "Tinggi Muka Air H (m)", "Volume Tangki (L)", "Waktu Pengisian (s)"],
             },
-        },
+        }
     },
     "Perpindahan Panas Konduksi": {
-        "icon": "♨",
-        "short_label": "Panas Konduksi",
         "submodules": {
             "Konduksi Aksial Satu Dimensi": {
                 "default_sheet": "1. Perpindahan Panas Konduksi",
@@ -1615,11 +1374,9 @@ MODULE_CONFIG = {
                 "text_cols": [],
                 "required_cols": ["Waktu (menit)", "Suhu T1 (°C)", "Suhu T2 (°C)", "Tegangan Listrik (V)", "Arus Listrik (A)"],
             }
-        },
+        }
     },
     "Perpindahan Panas Konveksi": {
-        "icon": "⇄",
-        "short_label": "Panas Konveksi",
         "submodules": {
             "Penukar Kalor Pipa Ganda (Double-Pipe HE)": {
                 "default_sheet": "2. Perpindahan Panas Konveksi",
@@ -1627,11 +1384,9 @@ MODULE_CONFIG = {
                 "text_cols": ["Fluida Panas"],
                 "required_cols": ["Suhu Masuk Panas Th1 (°C)", "Suhu Keluar Panas Th2 (°C)", "Debit Fluida Panas (GPM)", "Suhu Masuk Dingin Tc1 (°C)", "Suhu Keluar Dingin Tc2 (°C)", "Debit Fluida Dingin (GPM)"],
             }
-        },
+        }
     },
     "Perpindahan Panas Radiasi & Surya": {
-        "icon": "☀",
-        "short_label": "Radiasi & Solar PV",
         "submodules": {
             "Distribusi Intensitas Radiasi Lokasi": {
                 "default_sheet": "3. Perpindahan Panas Radiasi - Intensitas",
@@ -1651,13 +1406,13 @@ MODULE_CONFIG = {
                 "text_cols": ["Waktu Pengamatan"],
                 "required_cols": ["Waktu Pengamatan", "Suhu Lingkungan (°C)", "Suhu Panel (°C)", "Iradiasi Surya (W/m²)", "Tegangan Output (V)", "Arus Output (A)"],
             },
-        },
+        }
     },
 }
 
 
 # ==============================================================================
-# 8. KONFIGURASI MODE SIMULASI SENSOR REAL-TIME
+# 5. KONFIGURASI MODE SIMULASI SENSOR (EDUKASI INSTRUMENTASI)
 # ==============================================================================
 SIM_CONFIG = {
     "Suhu": {
@@ -1780,7 +1535,7 @@ def simulate_sensor_value(variable: str, sample_no: int, sensor_name: str) -> fl
 
 
 # ==============================================================================
-# 9. INISIALISASI SESSION STATE & SIDEBAR NAVIGASI
+# 6. HEADER UTAMA & STATE SESI
 # ==============================================================================
 if "gsheet_cache" not in st.session_state:
     st.session_state["gsheet_cache"] = {}
@@ -1788,106 +1543,70 @@ if "gsheet_params_cache" not in st.session_state:
     st.session_state["gsheet_params_cache"] = {}
 if "gsheet_url_input" not in st.session_state:
     st.session_state["gsheet_url_input"] = DEFAULT_GSHEET_URL
-if "app_mode" not in st.session_state:
-    st.session_state["app_mode"] = "Analisis Praktikum & Database"
-if "selected_module" not in st.session_state:
-    st.session_state["selected_module"] = list(MODULE_CONFIG.keys())[0]
-if "selected_submodule_map" not in st.session_state:
-    st.session_state["selected_submodule_map"] = {
-        m: list(MODULE_CONFIG[m]["submodules"].keys())[0] for m in MODULE_CONFIG
-    }
-if "input_method" not in st.session_state:
-    st.session_state["input_method"] = "Data Standar Praktikum"
-if "sim_variable" not in st.session_state:
-    st.session_state["sim_variable"] = "Suhu"
+
+st.markdown(
+    """
+    <div class="lab-header">
+        <div>
+            <div class="lab-title">Smart Measurement System</div>
+            <div class="lab-subtitle">Sistem Akuisisi Data, Konversi Satuan, dan Analisis Pengujian Laboratorium Teknik</div>
+        </div>
+        <div class="lab-authors">Disusun oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
+)
+
+app_mode = st.radio(
+    "Mode Kerja",
+    ["Analisis Praktikum & Database", "Simulasi Sensor Real-Time"],
+    horizontal=True,
+    label_visibility="collapsed",
+)
 
 
-def switch_mode(mode_name: str) -> None:
-    st.session_state["app_mode"] = mode_name
-
-
-def switch_module(mod_name: str) -> None:
-    st.session_state["selected_module"] = mod_name
-
-
-def switch_submodule(mod_name: str, sub_name: str) -> None:
-    st.session_state["selected_submodule_map"][mod_name] = sub_name
-
-
-def switch_input_method(method_name: str) -> None:
-    st.session_state["input_method"] = method_name
-
-
-def switch_sim_variable(var_name: str) -> None:
-    st.session_state["sim_variable"] = var_name
-
-
-with st.sidebar:
-    render_html(
-        '<div class="sidebar-brand">'
-        '<div class="brand-icon-box">'
-        '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#ffffff" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
-        '<polyline points="22 12 18 12 15 21 9 3 6 12 2 12"></polyline>'
-        '</svg>'
-        '</div>'
-        '<div>'
-        '<div class="brand-title">SmartMeasure</div>'
-        '<div class="brand-subtitle">Lab Monitoring OS</div>'
-        '</div>'
-        '</div>'
-    )
-
-    render_html('<div class="sidebar-section-label">Mode Operasi</div>')
-    for mode_label, mode_icon in [
-        ("Analisis Praktikum & Database", "📊"),
-        ("Simulasi Sensor Real-Time", "📡"),
-    ]:
-        is_mode_active = st.session_state["app_mode"] == mode_label
-        st.button(
-            f"{mode_icon}  {mode_label}",
-            key=f"mode_btn_{mode_label}",
-            type="primary" if is_mode_active else "secondary",
-            use_container_width=True,
-            on_click=switch_mode,
-            args=(mode_label,),
+# ==============================================================================
+# 7. MODE A: ANALISIS PRAKTIKUM & DATABASE GOOGLE SPREADSHEET
+# ==============================================================================
+if app_mode == "Analisis Praktikum & Database":
+    with st.sidebar:
+        st.markdown(
+            """
+            <div class="sidebar-brand">
+                <div class="sidebar-brand-icon">SM</div>
+                <div>
+                    <div class="sidebar-brand-title">SmartLab OS</div>
+                    <div class="sidebar-brand-sub">Lab Monitoring</div>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
-
-    if st.session_state["app_mode"] == "Analisis Praktikum & Database":
-        render_html('<div class="sidebar-section-label">Modul Pengujian</div>')
-        for idx, (mod_key, mod_info) in enumerate(MODULE_CONFIG.items()):
-            is_mod_selected = st.session_state["selected_module"] == mod_key
-            st.button(
-                f"{mod_info['icon']}  {mod_info['short_label']}",
-                key=f"nav_module_{idx}",
-                type="primary" if is_mod_selected else "secondary",
-                use_container_width=True,
-                on_click=switch_module,
-                args=(mod_key,),
-            )
-
-        selected_module = st.session_state["selected_module"]
+        st.subheader("Navigasi Modul & Sub-Modul")
+        selected_module = st.radio(
+            "Pilih Modul Praktikum",
+            list(MODULE_CONFIG.keys()),
+            label_visibility="collapsed",
+        )
         submodules_dict = MODULE_CONFIG[selected_module]["submodules"]
         submodule_names = list(submodules_dict.keys())
 
-        if st.session_state["selected_submodule_map"].get(selected_module) not in submodule_names:
-            st.session_state["selected_submodule_map"][selected_module] = submodule_names[0]
-
         if len(submodule_names) > 1:
-            render_html('<div class="sidebar-section-label">Sub-Modul Aktif</div>')
-            for s_idx, s_name in enumerate(submodule_names):
-                is_sub_selected = st.session_state["selected_submodule_map"][selected_module] == s_name
-                st.button(
-                    f"•  {s_name}",
-                    key=f"nav_sub_{selected_module}_{s_idx}",
-                    type="primary" if is_sub_selected else "secondary",
-                    use_container_width=True,
-                    on_click=switch_submodule,
-                    args=(selected_module, s_name),
-                )
+            selected_submodule = st.radio(
+                "Sub-Modul Pengukuran",
+                submodule_names,
+                key=f"sidebar_sub_{selected_module}",
+            )
+        else:
+            selected_submodule = submodule_names[0]
+            st.info(f"Sub-Modul Aktif:\n**{selected_submodule}**")
 
-        selected_submodule = st.session_state["selected_submodule_map"][selected_module]
+        sub_cfg = submodules_dict[selected_submodule]
 
-        render_html('<div class="sidebar-section-label">Konstanta Perangkat</div>')
+        st.markdown("---")
+        st.subheader("Konstanta Perangkat")
+
+        # Konstanta diselaraskan dengan nilai default dari Database terbaru
         if selected_module == "Pengukuran Laju Aliran (Venturi & Orifice)":
             d1_mm = st.number_input("Diameter Pipa Inlet D1 (mm)", min_value=5.0, max_value=200.0, value=32.0, step=0.5)
             d2_mm = st.number_input("Diameter Leher Venturi D2 (mm)", min_value=2.0, max_value=150.0, value=23.0, step=0.5)
@@ -1941,71 +1660,31 @@ with st.sidebar:
                 luas_pv_m2 = st.number_input("Luas Modul Surya A_PV (m²)", min_value=0.01, max_value=10.0, value=0.35, step=0.01)
                 t_stc_pv = st.number_input("Suhu Referensi STC (°C)", min_value=15.0, max_value=35.0, value=25.0, step=1.0)
                 gamma_pv = st.number_input("Koefisien Suhu Daya γ_P (/°C)", min_value=-0.02, max_value=0.0, value=-0.004, step=0.0005, format="%.4f")
-        else:
-            st.caption("Konversi otomatis lintas satuan SI dan teknik aktif pada kanal ini.")
 
-
-# ==============================================================================
-# 10. TOP COMMAND HEADER
-# ==============================================================================
-app_mode = st.session_state["app_mode"]
-if app_mode == "Analisis Praktikum & Database":
-    header_title = st.session_state["selected_module"]
-    header_sub = f"Sub-Modul Aktif: {st.session_state['selected_submodule_map'][header_title]}"
-else:
-    header_title = "Simulasi Akuisisi Sensor Real-Time"
-    header_sub = "Generator sinyal sintetik, pemodelan derau sensor, dan konversi satuan"
-
-render_html(
-    f'<div class="top-bar">'
-    f'<div>'
-    f'<div class="top-bar-title">{header_title}</div>'
-    f'<div class="top-bar-sub">{header_sub}</div>'
-    f'</div>'
-    f'<div class="top-bar-right">'
-    f'<div class="status-pill"><span class="status-dot"></span><span>Smart Measurement System</span></div>'
-    f'<div class="author-chip">Althaaf Ar Rachman &amp; Muhammad Bima At-Taki</div>'
-    f'</div>'
-    f'</div>'
-)
-
-
-# ==============================================================================
-# 11. MODE A: ANALISIS PRAKTIKUM & DATABASE GOOGLE SPREADSHEET
-# ==============================================================================
-if app_mode == "Analisis Praktikum & Database":
-    selected_module = st.session_state["selected_module"]
-    submodules_dict = MODULE_CONFIG[selected_module]["submodules"]
-    selected_submodule = st.session_state["selected_submodule_map"][selected_module]
-    sub_cfg = submodules_dict[selected_submodule]
-
-    render_html(
-        f'<div class="submodule-banner">'
-        f'<div class="submodule-banner-title">{selected_submodule}</div>'
-        f'<div class="submodule-banner-desc">{sub_cfg["desc"]}</div>'
-        f'</div>'
+    # Banner identitas sub-modul yang sedang aktif
+    st.markdown(
+        f"""
+        <div class="submodule-banner">
+            <div class="submodule-banner-title">{selected_module} — {selected_submodule}</div>
+            <div class="submodule-banner-desc">{sub_cfg['desc']}</div>
+        </div>
+        """,
+        unsafe_allow_html=True,
     )
 
-    source_options = [
-        ("Data Standar Praktikum", "📁"),
-        ("Google Spreadsheet (Online)", "☁️"),
-        ("Unggah File CSV / Excel", "📤"),
-        ("Edit Tabel Langsung", "✏️"),
-    ]
-    src_cols = st.columns(4)
-    for col, (src_label, src_icon) in zip(src_cols, source_options):
-        with col:
-            is_src_active = st.session_state["input_method"] == src_label
-            st.button(
-                f"{src_icon}  {src_label}",
-                key=f"src_btn_{src_label}",
-                type="primary" if is_src_active else "secondary",
-                use_container_width=True,
-                on_click=switch_input_method,
-                args=(src_label,),
-            )
+    st.subheader("1. Sumber Data Pengukuran")
+    input_method = st.radio(
+        "Sumber Data",
+        [
+            "Data Standar Praktikum",
+            "Google Spreadsheet (Online)",
+            "Unggah File CSV / Excel",
+            "Edit Tabel Langsung",
+        ],
+        horizontal=True,
+        label_visibility="collapsed",
+    )
 
-    input_method = st.session_state["input_method"]
     active_df = pd.DataFrame()
     extracted_db_params = {}
     default_sheet = sub_cfg["default_sheet"]
@@ -2026,7 +1705,7 @@ if app_mode == "Analisis Praktikum & Database":
             )
             st.session_state["gsheet_url_input"] = gsheet_url
         with col_btn_open:
-            render_html('<div style="height:28px;"></div>')
+            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
             st.link_button("Buka Spreadsheet", build_direct_gsheet_url(gsheet_url), use_container_width=True)
 
         sheet_select_key = f"sheet_selector_{selected_module}_{selected_submodule}"
@@ -2035,7 +1714,11 @@ if app_mode == "Analisis Praktikum & Database":
 
         col_sheet, col_custom, col_load = st.columns([2.4, 1.6, 1.3])
         with col_sheet:
-            selected_tab = st.selectbox("Nama Tab Sheet", options=ALL_GSHEET_TABS, key=sheet_select_key)
+            selected_tab = st.selectbox(
+                "Nama Tab Sheet",
+                options=ALL_GSHEET_TABS,
+                key=sheet_select_key,
+            )
         with col_custom:
             custom_tab = st.text_input(
                 "Nama Tab Kustom (opsional)",
@@ -2046,7 +1729,7 @@ if app_mode == "Analisis Praktikum & Database":
         target_sheet = custom_tab.strip() if custom_tab.strip() else selected_tab
 
         with col_load:
-            render_html('<div style="height:28px;"></div>')
+            st.markdown("<div style='height:28px'></div>", unsafe_allow_html=True)
             load_clicked = st.button("Muat Ulang Data", type="primary", use_container_width=True)
 
         cache_key = (extract_gsheet_id(gsheet_url), target_sheet)
@@ -2079,11 +1762,9 @@ if app_mode == "Analisis Praktikum & Database":
         if not active_df.empty and not is_valid_cols:
             st.warning(val_msg)
             if target_sheet != default_sheet:
-                st.button(
-                    f"Gunakan Tab {default_sheet}",
-                    key=f"fix_tab_{selected_submodule}",
-                    on_click=lambda k=sheet_select_key, v=default_sheet: st.session_state.update({k: v}),
-                )
+                if st.button(f"Gunakan Tab {default_sheet}", key=f"fix_tab_{selected_submodule}"):
+                    st.session_state[sheet_select_key] = default_sheet
+                    st.rerun()
 
     elif input_method == "Unggah File CSV / Excel":
         uploaded = st.file_uploader("Pilih file CSV atau Excel (.csv, .xlsx)", type=["csv", "xlsx"])
@@ -2121,10 +1802,13 @@ if app_mode == "Analisis Praktikum & Database":
 
     if extracted_db_params:
         with st.expander("Parameter Konstanta Terbaca dari Database", expanded=False):
-            param_preview = pd.DataFrame([{"Parameter": k, "Nilai": v} for k, v in extracted_db_params.items()])
+            param_preview = pd.DataFrame(
+                [{"Parameter": k, "Nilai": v} for k, v in extracted_db_params.items()]
+            )
             st.dataframe(param_preview, use_container_width=True, hide_index=True)
 
     st.markdown("---")
+    st.subheader("2. Hasil Perhitungan & Grafik")
 
     is_valid, err_msg = validate_required_columns(active_df, sub_cfg["required_cols"], default_sheet)
     if not is_valid:
@@ -2137,16 +1821,15 @@ if app_mode == "Analisis Praktikum & Database":
         # ----------------------------------------------------------------------
         if selected_module == "0. Monitoring & Konversi Satuan":
             res_df = process_monitoring_umum(active_df)
-            avg_t = res_df["Suhu (°C)"].mean() if "Suhu (°C)" in res_df.columns else np.nan
-            avg_p = res_df["Tekanan (kPa)"].mean() if "Tekanan (kPa)" in res_df.columns else np.nan
-            avg_w = res_df["Daya Listrik (W)"].mean() if "Daya Listrik (W)" in res_df.columns else np.nan
 
-            render_kpi_cards([
-                {"icon": "◈", "label": "Total Sampel Akuisisi", "value": f"{len(res_df)} titik", "badge": "↗ Aktif", "badge_cls": "kpi-badge-green", "sub": "interval reguler"},
-                {"icon": "🌡", "label": "Rata-Rata Suhu", "value": fmt_num(avg_t, 2, "°C"), "badge": fmt_num(avg_t + 273.15, 2, "K"), "badge_cls": "kpi-badge-blue", "sub": "konversi SI"},
-                {"icon": "⏱", "label": "Rata-Rata Tekanan", "value": fmt_num(avg_p, 3, "kPa"), "badge": fmt_num(avg_p / 100.0, 4, "bar"), "badge_cls": "kpi-badge-green", "sub": "tekanan statis"},
-                {"icon": "⚡", "label": "Rata-Rata Daya Listrik", "value": fmt_num(avg_w, 2, "W"), "badge": fmt_num(avg_w / 1000.0, 5, "kW"), "badge_cls": "kpi-badge-amber", "sub": "daya aktif"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Jumlah Sampel", f"{len(res_df)} titik")
+            if "Suhu (°C)" in res_df.columns:
+                c2.metric("Rata-rata Suhu", f"{res_df['Suhu (°C)'].mean():.2f} °C")
+            if "Tekanan (kPa)" in res_df.columns:
+                c3.metric("Rata-rata Tekanan", f"{res_df['Tekanan (kPa)'].mean():.3f} kPa")
+            if "Daya Listrik (W)" in res_df.columns:
+                c4.metric("Rata-rata Daya", f"{res_df['Daya Listrik (W)'].mean():.2f} W")
 
             x_col = "Waktu Aktual" if "Waktu Aktual" in res_df.columns else ("No" if "No" in res_df.columns else res_df.columns[0])
             col_g1, col_g2 = st.columns(2)
@@ -2154,12 +1837,14 @@ if app_mode == "Analisis Praktikum & Database":
                 unit_suhu = st.selectbox("Satuan Grafik Suhu", ["Suhu (°C)", "Suhu (°F)", "Suhu (K)"])
                 if unit_suhu in res_df.columns:
                     fig1 = px.line(res_df, x=x_col, y=unit_suhu, markers=True, title=f"Perubahan {unit_suhu}")
-                    st.plotly_chart(style_plotly(fig1, area_fill=True), use_container_width=True)
+                    fig1.update_traces(line_color="#30628c")
+                    st.plotly_chart(style_plotly(fig1), use_container_width=True)
             with col_g2:
                 unit_daya = st.selectbox("Satuan Grafik Besaran Listrik", ["Daya Listrik (W)", "Daya Listrik (kW)", "Tegangan Listrik (V)", "Arus Listrik (A)"])
                 if unit_daya in res_df.columns:
                     fig2 = px.line(res_df, x=x_col, y=unit_daya, markers=True, title=f"Perubahan {unit_daya}")
-                    st.plotly_chart(style_plotly(fig2, area_fill=True), use_container_width=True)
+                    fig2.update_traces(line_color="#b45309")
+                    st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
         # MODUL 1 (MF1): PENGUKURAN LAJU ALIRAN DENGAN VENTURI
@@ -2167,65 +1852,52 @@ if app_mode == "Analisis Praktikum & Database":
         elif selected_module == "Pengukuran Laju Aliran (Venturi & Orifice)":
             res_df = calc_mf1_venturi(active_df, d1_mm / 1000.0, d2_mm / 1000.0, cd_venturi, rho_air_mf1)
 
-            render_kpi_cards([
-                {"icon": "≋", "label": "Debit Aktual Venturi Maks", "value": fmt_num(res_df["Debit Aktual Venturi (L/s)"].max(), 3, "L/s"), "badge": f"Cd = {cd_venturi:.2f}", "badge_cls": "kpi-badge-green", "sub": "kalibrasi venturi"},
-                {"icon": "◎", "label": "Debit Referensi Orifice", "value": fmt_num(res_df["Debit Orifice (m³/s)"].max() * 1000.0, 3, "L/s"), "badge": "Referensi", "badge_cls": "kpi-badge-blue", "sub": "debit pembanding"},
-                {"icon": "±", "label": "Rata-Rata Deviasi Debit", "value": fmt_num(res_df["Selisih Debit vs Orifice (%)"].mean(), 2, "%"), "badge": "Akurasi", "badge_cls": "kpi-badge-amber", "sub": "vs orifice"},
-                {"icon": "⚡", "label": "Kecepatan Leher V2 Maks", "value": fmt_num(res_df["Kecepatan Leher Venturi V2 (m/s)"].max(), 2, "m/s"), "badge": f"D2 = {d2_mm:.0f} mm", "badge_cls": "kpi-badge-green", "sub": "penampang leher"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Aktual Venturi Maks", f"{res_df['Debit Aktual Venturi (L/s)'].max():.3f} L/s")
+            c2.metric("Debit Orifice Maks", f"{res_df['Debit Orifice (m³/s)'].max()*1000:.3f} L/s")
+            c3.metric("Rata-rata Selisih vs Orifice", f"{res_df['Selisih Debit vs Orifice (%)'].mean():.2f} %")
+            c4.metric("Kecepatan Leher V2 Maks", f"{res_df['Kecepatan Leher Venturi V2 (m/s)'].max():.2f} m/s")
 
-            col_main, col_side = st.columns([2.35, 1.0])
-            with col_main:
+            col_g1, col_g2 = st.columns(2)
+            with col_g1:
                 fig1 = go.Figure()
-                fig1.add_trace(go.Scatter(
-                    x=res_df["Kecepatan Pompa (rpm)"],
-                    y=res_df["Debit Aktual Venturi (L/s)"],
-                    mode="lines+markers",
-                    name="Debit Aktual Venturi (L/s)",
-                    fill="tozeroy",
-                    fillcolor="rgba(59, 130, 246, 0.16)",
-                    line=dict(color="#3b82f6", width=2.5),
-                ))
                 fig1.add_trace(go.Scatter(
                     x=res_df["Kecepatan Pompa (rpm)"],
                     y=res_df["Debit Orifice (m³/s)"] * 1000.0,
                     mode="lines+markers",
                     name="Debit Orifice (L/s)",
-                    line=dict(color="#818cf8", width=2),
+                    line=dict(color="#30628c"),
+                ))
+                fig1.add_trace(go.Scatter(
+                    x=res_df["Kecepatan Pompa (rpm)"],
+                    y=res_df["Debit Aktual Venturi (L/s)"],
+                    mode="lines+markers",
+                    name="Debit Aktual Venturi (L/s)",
+                    line=dict(color="#0f766e"),
                 ))
                 fig1.add_trace(go.Scatter(
                     x=res_df["Kecepatan Pompa (rpm)"],
                     y=res_df["Debit Teoritis Venturi (m³/s)"] * 1000.0,
                     mode="lines+markers",
-                    name="Debit Teoritis (L/s)",
-                    line=dict(color="#22d3ee", dash="dash"),
+                    name="Debit Teoritis Venturi (L/s)",
+                    line=dict(color="#d97706", dash="dash"),
                 ))
                 fig1.update_layout(
-                    title="Kurva Perbandingan Debit Aliran terhadap Kecepatan Pompa",
+                    title="Perbandingan Debit Aliran terhadap Kecepatan Pompa",
                     xaxis_title="Kecepatan Pompa (rpm)",
                     yaxis_title="Debit Aliran (L/s)",
                 )
-                st.plotly_chart(style_plotly(fig1, height=380), use_container_width=True)
-            with col_side:
-                render_status_panel(
-                    "Status & Parameter Venturi",
-                    "Aktif",
-                    [
-                        {"label": "Diameter Inlet (D1)", "sub": "Pipa utama masuk", "val": f"{d1_mm:.1f} mm", "color": "#60a5fa"},
-                        {"label": "Diameter Leher (D2)", "sub": f"Rasio β = {d2_mm / d1_mm:.3f}", "val": f"{d2_mm:.1f} mm", "color": "#60a5fa"},
-                        {"label": "Beda Tekanan ΔP Maks", "sub": "Tekanan diferensial", "val": fmt_num(res_df["Beda Tekanan Venturi ΔP (Pa)"].max(), 1, "Pa"), "color": "#34d399"},
-                        {"label": "Bilangan Reynolds Maks", "sub": "Rezim aliran leher", "val": fmt_num(res_df["Bilangan Reynolds Leher"].max(), 0, "", comma_thousands=True), "color": "#34d399"},
-                    ],
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
+            with col_g2:
+                fig2 = px.line(
+                    res_df,
+                    x="Kecepatan Pompa (rpm)",
+                    y="Beda Tekanan Venturi ΔP (Pa)",
+                    markers=True,
+                    title="Beda Tekanan Venturi ΔP (Pa) terhadap Kecepatan Pompa",
                 )
-
-            fig2 = px.line(
-                res_df,
-                x="Kecepatan Pompa (rpm)",
-                y="Beda Tekanan Venturi ΔP (Pa)",
-                markers=True,
-                title="Profil Beda Tekanan Venturi ΔP (Pa) terhadap Kecepatan Pompa",
-            )
-            st.plotly_chart(style_plotly(fig2, height=310, area_fill=True), use_container_width=True)
+                fig2.update_traces(line_color="#1d4ed8")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
         # MODUL 2 (MF2): RUGI-RUGI ALIRAN PADA PIPA (MATERIAL & KATUP)
@@ -2233,12 +1905,11 @@ if app_mode == "Analisis Praktikum & Database":
         elif selected_module == "Pengujian Rugi-Rugi Aliran pada Pipa" and "Variasi Material" in selected_submodule:
             res_df = calc_mf2_material(active_df, rho_air_mf2, nu_air_mf2)
 
-            render_kpi_cards([
-                {"icon": "⫶", "label": "Head Loss Mayor Maks", "value": fmt_num(res_df["Head Loss Mayor hf (m)"].max(), 4, "m"), "badge": "Darcy-Weisbach", "badge_cls": "kpi-badge-amber", "sub": "rugi gesekan pipa"},
-                {"icon": "◈", "label": "Faktor Gesekan f Rata-Rata", "value": fmt_num(res_df["Faktor Gesekan Darcy (f)"].mean(), 5), "badge": "Koefisien f", "badge_cls": "kpi-badge-blue", "sub": "lintas material"},
-                {"icon": "≋", "label": "Kecepatan Aliran Maks", "value": fmt_num(res_df["Kecepatan Aliran v (m/s)"].max(), 2, "m/s"), "badge": "Kecepatan pipa", "badge_cls": "kpi-badge-green", "sub": "kecepatan rata-rata"},
-                {"icon": "◎", "label": "Bilangan Reynolds Maks", "value": fmt_num(res_df["Bilangan Reynolds (Re)"].max(), 0, "", comma_thousands=True), "badge": "Turbulen", "badge_cls": "kpi-badge-green", "sub": "rezim aliran"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Head Loss Mayor Maks", f"{res_df['Head Loss Mayor hf (m)'].max():.4f} m")
+            c2.metric("Faktor Gesekan f Rata-rata", f"{res_df['Faktor Gesekan Darcy (f)'].mean():.5f}")
+            c3.metric("Kecepatan Aliran Maks", f"{res_df['Kecepatan Aliran v (m/s)'].max():.2f} m/s")
+            c4.metric("Bilangan Reynolds Maks", f"{res_df['Bilangan Reynolds (Re)'].max():,.0f}")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
@@ -2265,11 +1936,10 @@ if app_mode == "Analisis Praktikum & Database":
         elif selected_module == "Pengujian Rugi-Rugi Aliran pada Pipa" and "Bukaan Katup" in selected_submodule:
             res_df = calc_mf2_katup(active_df, d_katup_mm / 1000.0, rho_air_mf2)
 
-            render_kpi_cards([
-                {"icon": "⫶", "label": "Head Loss Minor Maks", "value": fmt_num(res_df["Head Loss Minor hm (m)"].max(), 4, "m"), "badge": "Rugi Lokal", "badge_cls": "kpi-badge-amber", "sub": "hambatan katup"},
-                {"icon": "▲", "label": "Koefisien Katup K Maks", "value": fmt_num(res_df["Koefisien Kerugian Katup (K)"].max(), 3), "badge": "Bukaan kecil", "badge_cls": "kpi-badge-blue", "sub": "resistansi tertinggi"},
-                {"icon": "▼", "label": "Koefisien Katup K Min", "value": fmt_num(res_df["Koefisien Kerugian Katup (K)"].min(), 3), "badge": "Bukaan besar", "badge_cls": "kpi-badge-green", "sub": "resistansi terendah"},
-            ])
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Head Loss Minor Maks", f"{res_df['Head Loss Minor hm (m)'].max():.4f} m")
+            c2.metric("Koefisien Katup K Maksimum", f"{res_df['Koefisien Kerugian Katup (K)'].max():.3f}")
+            c3.metric("Koefisien Katup K Minimum", f"{res_df['Koefisien Kerugian Katup (K)'].min():.3f}")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
@@ -2294,7 +1964,7 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL 3 (MF3): KARAKTERISTIK FAN (VENTURI VS PITOT)
+        # MODUL 3 (MF3): KARAKTERISTIK FAN (DIPISAH: VENTURI VS PITOT)
         # ----------------------------------------------------------------------
         elif selected_module == "Karakteristik Fan Sentrifugal" and "Venturi" in selected_submodule:
             res_df = calc_mf3_fan_venturi(
@@ -2307,12 +1977,11 @@ if app_mode == "Analisis Praktikum & Database":
             )
             res_df["Putaran"] = res_df["Putaran Fan (rpm)"].apply(lambda x: f"{int(x)} rpm" if not pd.isna(x) else "-")
 
-            render_kpi_cards([
-                {"icon": "❁", "label": "Debit Udara Maks", "value": fmt_num(res_df["Debit Udara Q (L/s)"].max(), 2, "L/s"), "badge": "Kapasitas Aliran", "badge_cls": "kpi-badge-green", "sub": "pada putaran puncak"},
-                {"icon": "⏱", "label": "Beda Tekanan Statis Maks", "value": fmt_num(res_df["Beda Tekanan Statis ΔP (kPa)"].max(), 4, "kPa"), "badge": "Head Statis", "badge_cls": "kpi-badge-blue", "sub": "tekanan fan"},
-                {"icon": "⚡", "label": "Daya Fluida Fan Maks", "value": fmt_num(res_df["Daya Fluida Fan (W)"].max(), 2, "W"), "badge": "Output Aerodinamik", "badge_cls": "kpi-badge-amber", "sub": "Q × ΔP statis"},
-                {"icon": "◈", "label": "Efisiensi Fan Maks", "value": fmt_num(res_df["Efisiensi Fan η (%)"].max(), 2, "%"), "badge": "↗ Efisiensi", "badge_cls": "kpi-badge-green", "sub": "rasio daya fluida/listrik"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Udara Maks", f"{res_df['Debit Udara Q (L/s)'].max():.2f} L/s")
+            c2.metric("Beda Tekanan Statis Maks", f"{res_df['Beda Tekanan Statis ΔP (kPa)'].max():.4f} kPa")
+            c3.metric("Daya Fluida Fan Maks", f"{res_df['Daya Fluida Fan (W)'].max():.2f} W")
+            c4.metric("Efisiensi Fan Maks", f"{res_df['Efisiensi Fan η (%)'].max():.2f} %")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
@@ -2344,12 +2013,11 @@ if app_mode == "Analisis Praktikum & Database":
                 + res_df["Kondisi Katup"].astype(str)
             )
 
-            render_kpi_cards([
-                {"icon": "❁", "label": "Kecepatan Lokal Pitot Maks", "value": fmt_num(res_df["Kecepatan Lokal Pitot v (m/s)"].max(), 2, "m/s"), "badge": "Sumbu Saluran", "badge_cls": "kpi-badge-green", "sub": "kecepatan puncak"},
-                {"icon": "◈", "label": "Kecepatan Rata-Rata", "value": fmt_num(res_df["Kecepatan Lokal Pitot v (m/s)"].mean(), 2, "m/s"), "badge": "Lintas Posisi Y", "badge_cls": "kpi-badge-blue", "sub": "0 s.d. 5 cm"},
-                {"icon": "≋", "label": "Debit Aliran Lokal Maks", "value": fmt_num(res_df["Debit Aliran Q (L/s)"].max(), 2, "L/s"), "badge": f"d = {d_saluran_pitot_mm:.0f} mm", "badge_cls": "kpi-badge-amber", "sub": "penampang uji"},
-                {"icon": "◎", "label": "Bilangan Reynolds Maks", "value": fmt_num(res_df["Bilangan Reynolds (Re)"].max(), 0, "", comma_thousands=True), "badge": "Turbulen", "badge_cls": "kpi-badge-green", "sub": "aliran udara"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Kecepatan Lokal Pitot Maks", f"{res_df['Kecepatan Lokal Pitot v (m/s)'].max():.2f} m/s")
+            c2.metric("Kecepatan Rata-rata", f"{res_df['Kecepatan Lokal Pitot v (m/s)'].mean():.2f} m/s")
+            c3.metric("Debit Aliran Lokal Maks", f"{res_df['Debit Aliran Q (L/s)'].max():.2f} L/s")
+            c4.metric("Bilangan Reynolds Maks", f"{res_df['Bilangan Reynolds (Re)'].max():,.0f}")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
@@ -2374,7 +2042,7 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
-        # MODUL 4 (MF4): SALURAN TERBUKA (BENDUNG PERSEGI VS SEGITIGA V)
+        # MODUL 4 (MF4): SALURAN TERBUKA (DIPISAH: BENDUNG PERSEGI VS SEGITIGA V)
         # ----------------------------------------------------------------------
         elif selected_module == "Pengukuran Aliran Tunak di Saluran Terbuka" and "Persegi" in selected_submodule:
             res_df = calc_mf4_bendung_persegi(active_df, lebar_b_default=lebar_bendung_b, g=g_mf4)
@@ -2382,12 +2050,11 @@ if app_mode == "Analisis Praktikum & Database":
                 st.warning("Tidak ditemukan baris data untuk Bendung Persegi pada dataset aktif.")
                 st.stop()
 
-            render_kpi_cards([
-                {"icon": "≈", "label": "Debit Aktual Maks", "value": fmt_num(res_df["Debit Aktual (L/s)"].max(), 4, "L/s"), "badge": "Volumetrik", "badge_cls": "kpi-badge-green", "sub": "tangki ukur"},
-                {"icon": "◈", "label": "Debit Teoritis Maks", "value": fmt_num(res_df["Debit Teoritis Persegi (m³/s)"].max() * 1000.0, 4, "L/s"), "badge": f"B = {lebar_bendung_b:.3f} m", "badge_cls": "kpi-badge-blue", "sub": "pelimpah persegi"},
-                {"icon": "◎", "label": "Koefisien Debit Cd Rata-Rata", "value": fmt_num(res_df["Koefisien Debit Cd"].mean(), 4), "badge": "Kalibrasi Cd", "badge_cls": "kpi-badge-amber", "sub": "Q_akt / Q_teori"},
-                {"icon": "▲", "label": "Tinggi Muka Air H Maks", "value": fmt_num(res_df["Tinggi Muka Air H (m)"].max() * 100.0, 2, "cm"), "badge": "Head Pelimpah", "badge_cls": "kpi-badge-green", "sub": "di atas ambang"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Aktual Maks (Persegi)", f"{res_df['Debit Aktual (L/s)'].max():.4f} L/s")
+            c2.metric("Debit Teoritis Maks (Persegi)", f"{res_df['Debit Teoritis Persegi (m³/s)'].max()*1000:.4f} L/s")
+            c3.metric("Koefisien Debit Cd Rata-rata", f"{res_df['Koefisien Debit Cd'].mean():.4f}")
+            c4.metric("Tinggi Muka Air H Maks", f"{res_df['Tinggi Muka Air H (m)'].max()*100:.2f} cm")
 
             sorted_df = res_df.sort_values("Tinggi Muka Air H (m)")
             col_g1, col_g2 = st.columns(2)
@@ -2398,16 +2065,14 @@ if app_mode == "Analisis Praktikum & Database":
                     y=sorted_df["Debit Aktual (L/s)"],
                     mode="lines+markers",
                     name="Debit Aktual (L/s)",
-                    fill="tozeroy",
-                    fillcolor="rgba(59, 130, 246, 0.16)",
-                    line=dict(color="#3b82f6", width=2.5),
+                    line=dict(color="#30628c"),
                 ))
                 fig1.add_trace(go.Scatter(
                     x=sorted_df["Tinggi Muka Air H (m)"],
                     y=sorted_df["Debit Teoritis Persegi (m³/s)"] * 1000.0,
                     mode="lines+markers",
                     name="Debit Teoritis Persegi (L/s)",
-                    line=dict(color="#22d3ee", dash="dash"),
+                    line=dict(color="#d97706", dash="dash"),
                 ))
                 fig1.update_layout(
                     title="Bendung Persegi: Kurva Debit terhadap Tinggi Muka Air H",
@@ -2423,7 +2088,8 @@ if app_mode == "Analisis Praktikum & Database":
                     markers=True,
                     title="Bendung Persegi: Koefisien Debit Cd terhadap Tinggi Muka Air H",
                 )
-                st.plotly_chart(style_plotly(fig2, area_fill=True), use_container_width=True)
+                fig2.update_traces(line_color="#0f766e")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         elif selected_module == "Pengukuran Aliran Tunak di Saluran Terbuka" and "Segitiga V" in selected_submodule:
             res_df = calc_mf4_bendung_segitiga(active_df, setengah_sudut_default=setengah_sudut_alfa, g=g_mf4)
@@ -2431,12 +2097,11 @@ if app_mode == "Analisis Praktikum & Database":
                 st.warning("Tidak ditemukan baris data untuk Bendung Segitiga V pada dataset aktif.")
                 st.stop()
 
-            render_kpi_cards([
-                {"icon": "≈", "label": "Debit Aktual Maks", "value": fmt_num(res_df["Debit Aktual (L/s)"].max(), 4, "L/s"), "badge": "Volumetrik", "badge_cls": "kpi-badge-green", "sub": "tangki ukur"},
-                {"icon": "◈", "label": "Debit Teoritis Maks", "value": fmt_num(res_df["Debit Teoritis Segitiga V (m³/s)"].max() * 1000.0, 4, "L/s"), "badge": f"α = {setengah_sudut_alfa:.0f}°", "badge_cls": "kpi-badge-blue", "sub": "pelimpah takik V"},
-                {"icon": "◎", "label": "Koefisien Debit Cd Rata-Rata", "value": fmt_num(res_df["Koefisien Debit Cd"].mean(), 4), "badge": "Kalibrasi Cd", "badge_cls": "kpi-badge-amber", "sub": "Q_akt / Q_teori"},
-                {"icon": "▲", "label": "Tinggi Muka Air H Maks", "value": fmt_num(res_df["Tinggi Muka Air H (m)"].max() * 100.0, 2, "cm"), "badge": "Head Pelimpah", "badge_cls": "kpi-badge-green", "sub": "di atas puncak V"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Debit Aktual Maks (Segitiga V)", f"{res_df['Debit Aktual (L/s)'].max():.4f} L/s")
+            c2.metric("Debit Teoritis Maks (Segitiga V)", f"{res_df['Debit Teoritis Segitiga V (m³/s)'].max()*1000:.4f} L/s")
+            c3.metric("Koefisien Debit Cd Rata-rata", f"{res_df['Koefisien Debit Cd'].mean():.4f}")
+            c4.metric("Tinggi Muka Air H Maks", f"{res_df['Tinggi Muka Air H (m)'].max()*100:.2f} cm")
 
             sorted_df = res_df.sort_values("Tinggi Muka Air H (m)")
             col_g1, col_g2 = st.columns(2)
@@ -2447,16 +2112,14 @@ if app_mode == "Analisis Praktikum & Database":
                     y=sorted_df["Debit Aktual (L/s)"],
                     mode="lines+markers",
                     name="Debit Aktual (L/s)",
-                    fill="tozeroy",
-                    fillcolor="rgba(59, 130, 246, 0.16)",
-                    line=dict(color="#3b82f6", width=2.5),
+                    line=dict(color="#1d4ed8"),
                 ))
                 fig1.add_trace(go.Scatter(
                     x=sorted_df["Tinggi Muka Air H (m)"],
                     y=sorted_df["Debit Teoritis Segitiga V (m³/s)"] * 1000.0,
                     mode="lines+markers",
                     name="Debit Teoritis Segitiga V (L/s)",
-                    line=dict(color="#818cf8", dash="dash"),
+                    line=dict(color="#d97706", dash="dash"),
                 ))
                 fig1.update_layout(
                     title="Bendung Segitiga V: Kurva Debit terhadap Tinggi Muka Air H",
@@ -2472,33 +2135,33 @@ if app_mode == "Analisis Praktikum & Database":
                     markers=True,
                     title="Bendung Segitiga V: Koefisien Debit Cd terhadap Tinggi Muka Air H",
                 )
-                st.plotly_chart(style_plotly(fig2, area_fill=True), use_container_width=True)
+                fig2.update_traces(line_color="#b45309")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
         # MODUL 5 (PP1): PERPINDAHAN PANAS KONDUKSI
         # ----------------------------------------------------------------------
         elif selected_module == "Perpindahan Panas Konduksi":
             res_df = calc_pp1_konduksi(active_df, panjang_spesimen_m, lebar_spesimen_m, dx_spesimen_m)
-            steady_k = res_df["Konduktivitas Termal k (W/m·°C)"].dropna().tail(5).mean()
-            fluks_mean = res_df["Fluks Panas q'' (W/m²)"].mean()
+            steady_k = res_df["Konduktivitas Termal k (W/m·°C)"].tail(5).mean()
 
-            render_kpi_cards([
-                {"icon": "⚡", "label": "Daya Pemanas Rata-Rata", "value": fmt_num(res_df["Daya Pemanas Qin (W)"].mean(), 2, "W"), "badge": "Input Heater", "badge_cls": "kpi-badge-amber", "sub": "V × I listrik"},
-                {"icon": "🌡", "label": "Beda Suhu ΔT Maks", "value": fmt_num(res_df["Beda Suhu ΔT (°C)"].max(), 2, "°C"), "badge": "Gradien T1 - T2", "badge_cls": "kpi-badge-blue", "sub": f"Δx = {dx_spesimen_m*1000:.1f} mm"},
-                {"icon": "♨", "label": "Fluks Panas Rata-Rata", "value": fmt_num(fluks_mean, 1, "W/m²", comma_thousands=True), "badge": "Kerapatan Kalor", "badge_cls": "kpi-badge-green", "sub": "per luas penampang"},
-                {"icon": "◈", "label": "Konduktivitas k (Tunak)", "value": fmt_num(steady_k, 3, "W/m·°C"), "badge": "Hukum Fourier", "badge_cls": "kpi-badge-green", "sub": "5 titik akhir"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Daya Pemanas Rata-rata", f"{res_df['Daya Pemanas Qin (W)'].mean():.2f} W")
+            c2.metric("Beda Suhu ΔT Maks", f"{res_df['Beda Suhu ΔT (°C)'].max():.2f} °C")
+            c3.metric("Fluks Panas Rata-rata", f"{res_df["Fluks Panas q'' (W/m²)"].mean():,.1f} W/m²")
+            c4.metric("Konduktivitas k (Tunak)", f"{steady_k:.3f} W/m·°C")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
                 fig1 = go.Figure()
-                fig1.add_trace(go.Scatter(x=res_df["Waktu (menit)"], y=res_df["Suhu T1 (°C)"], mode="lines+markers", name="Suhu T1 (°C)", line=dict(color="#f87171", width=2.5)))
-                fig1.add_trace(go.Scatter(x=res_df["Waktu (menit)"], y=res_df["Suhu T2 (°C)"], mode="lines+markers", name="Suhu T2 (°C)", line=dict(color="#3b82f6", width=2.5)))
+                fig1.add_trace(go.Scatter(x=res_df["Waktu (menit)"], y=res_df["Suhu T1 (°C)"], mode="lines+markers", name="Suhu T1 (°C)", line=dict(color="#b91c1c")))
+                fig1.add_trace(go.Scatter(x=res_df["Waktu (menit)"], y=res_df["Suhu T2 (°C)"], mode="lines+markers", name="Suhu T2 (°C)", line=dict(color="#30628c")))
                 fig1.update_layout(title="Distribusi Suhu Spesimen terhadap Waktu", xaxis_title="Waktu (menit)", yaxis_title="Suhu (°C)")
                 st.plotly_chart(style_plotly(fig1), use_container_width=True)
             with col_g2:
                 fig2 = px.line(res_df, x="Waktu (menit)", y="Konduktivitas Termal k (W/m·°C)", markers=True, title="Konduktivitas Termal Tampak k terhadap Waktu")
-                st.plotly_chart(style_plotly(fig2, area_fill=True), use_container_width=True)
+                fig2.update_traces(line_color="#0f766e")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
         # MODUL 6 (PP2): PERPINDAHAN PANAS KONVEKSI
@@ -2507,26 +2170,26 @@ if app_mode == "Analisis Praktikum & Database":
             res_df = calc_pp2_konveksi(active_df, di_he_m, panjang_he_m, rho_he, cp_he)
             x_idx = res_df["No"] if "No" in res_df.columns else np.arange(1, len(res_df) + 1)
 
-            render_kpi_cards([
-                {"icon": "🔥", "label": "Kalor Dilepas Qh Rata-Rata", "value": fmt_num(res_df["Kalor Dilepas Qh (W)"].mean(), 1, "W"), "badge": "Fluida Panas", "badge_cls": "kpi-badge-amber", "sub": "laju pelepasan kalor"},
-                {"icon": "❄️", "label": "Kalor Diterima Qc Rata-Rata", "value": fmt_num(res_df["Kalor Diterima Qc (W)"].mean(), 1, "W"), "badge": "Fluida Dingin", "badge_cls": "kpi-badge-blue", "sub": "laju serapan kalor"},
-                {"icon": "🌡", "label": "LMTD Rata-Rata", "value": fmt_num(res_df["LMTD (°C)"].mean(), 2, "°C"), "badge": "Gaya Penggerak", "badge_cls": "kpi-badge-green", "sub": "beda suhu logaritmik"},
-                {"icon": "⇄", "label": "Koefisien U Rata-Rata", "value": fmt_num(res_df["Koefisien Menyeluruh U (W/m²·°C)"].mean(), 1, "W/m²·°C"), "badge": f"ε = {fmt_num(res_df['Efektivitas HE ε (%)'].mean(), 1, '%')}", "badge_cls": "kpi-badge-green", "sub": "perpindahan kalor total"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Kalor Dilepas Qh Rata-rata", f"{res_df['Kalor Dilepas Qh (W)'].mean():.1f} W")
+            c2.metric("Kalor Diterima Qc Rata-rata", f"{res_df['Kalor Diterima Qc (W)'].mean():.1f} W")
+            c3.metric("LMTD Rata-rata", f"{res_df['LMTD (°C)'].mean():.2f} °C")
+            c4.metric("Koefisien U Rata-rata", f"{res_df['Koefisien Menyeluruh U (W/m²·°C)'].mean():.1f} W/m²·°C")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
                 fig1 = go.Figure()
-                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Masuk Panas Th1 (°C)"], mode="lines+markers", name="Th1 Masuk (°C)", line=dict(color="#f87171")))
-                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Keluar Panas Th2 (°C)"], mode="lines+markers", name="Th2 Keluar (°C)", line=dict(color="#fb923c")))
-                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Masuk Dingin Tc1 (°C)"], mode="lines+markers", name="Tc1 Masuk (°C)", line=dict(color="#3b82f6")))
-                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Keluar Dingin Tc2 (°C)"], mode="lines+markers", name="Tc2 Keluar (°C)", line=dict(color="#22d3ee")))
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Masuk Panas Th1 (°C)"], mode="lines+markers", name="Th1 Masuk (°C)", line=dict(color="#b91c1c")))
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Keluar Panas Th2 (°C)"], mode="lines+markers", name="Th2 Keluar (°C)", line=dict(color="#ea580c")))
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Masuk Dingin Tc1 (°C)"], mode="lines+markers", name="Tc1 Masuk (°C)", line=dict(color="#1d4ed8")))
+                fig1.add_trace(go.Scatter(x=x_idx, y=res_df["Suhu Keluar Dingin Tc2 (°C)"], mode="lines+markers", name="Tc2 Keluar (°C)", line=dict(color="#0284c7")))
                 fig1.update_layout(title="Profil Suhu Fluida Panas dan Dingin", xaxis_title="Pengambilan Data Ke-", yaxis_title="Suhu (°C)")
                 st.plotly_chart(style_plotly(fig1), use_container_width=True)
             with col_g2:
                 fig2 = px.line(res_df, x=x_idx, y="Koefisien Menyeluruh U (W/m²·°C)", markers=True, title="Koefisien Perpindahan Kalor Menyeluruh U")
                 fig2.update_layout(xaxis_title="Pengambilan Data Ke-")
-                st.plotly_chart(style_plotly(fig2, area_fill=True), use_container_width=True)
+                fig2.update_traces(line_color="#30628c")
+                st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         # ----------------------------------------------------------------------
         # MODUL 7 (PP3): PERPINDAHAN PANAS RADIASI & SURYA
@@ -2534,11 +2197,10 @@ if app_mode == "Analisis Praktikum & Database":
         elif selected_module == "Perpindahan Panas Radiasi & Surya" and "Distribusi Intensitas" in selected_submodule:
             res_df = calc_pp3_intensitas(active_df, luas_acuan_rad, emisivitas_ling)
 
-            render_kpi_cards([
-                {"icon": "☀", "label": "Intensitas Radiasi Maks", "value": fmt_num(res_df["Intensitas Radiasi (W/m²)"].max(), 1, "W/m²"), "badge": "Area Terbuka", "badge_cls": "kpi-badge-amber", "sub": "puncak iradiasi"},
-                {"icon": "☁", "label": "Intensitas Radiasi Min", "value": fmt_num(res_df["Intensitas Radiasi (W/m²)"].min(), 1, "W/m²"), "badge": "Area Peneduh", "badge_cls": "kpi-badge-blue", "sub": "iradiasi terendah"},
-                {"icon": "🌡", "label": "Suhu Lingkungan Rata-Rata", "value": fmt_num(res_df["Suhu Lingkungan (°C)"].mean(), 2, "°C"), "badge": "Ambien", "badge_cls": "kpi-badge-green", "sub": "6 titik lokasi"},
-            ])
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Intensitas Radiasi Maks", f"{res_df['Intensitas Radiasi (W/m²)'].max():.1f} W/m²")
+            c2.metric("Intensitas Radiasi Min", f"{res_df['Intensitas Radiasi (W/m²)'].min():.1f} W/m²")
+            c3.metric("Suhu Lingkungan Rata-rata", f"{res_df['Suhu Lingkungan (°C)'].mean():.2f} °C")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
@@ -2546,21 +2208,19 @@ if app_mode == "Analisis Praktikum & Database":
                 st.plotly_chart(style_plotly(fig1), use_container_width=True)
             with col_g2:
                 avg_loc = res_df.groupby("Titik Lokasi", as_index=False)["Intensitas Radiasi (W/m²)"].mean()
-                fig2 = px.bar(avg_loc, x="Titik Lokasi", y="Intensitas Radiasi (W/m²)", color="Titik Lokasi", title="Rata-Rata Intensitas Radiasi per Lokasi")
+                fig2 = px.bar(avg_loc, x="Titik Lokasi", y="Intensitas Radiasi (W/m²)", color="Titik Lokasi", title="Rata-rata Intensitas Radiasi per Lokasi")
                 fig2.update_layout(showlegend=False)
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
         elif selected_module == "Perpindahan Panas Radiasi & Surya" and "Benda Hitam" in selected_submodule:
             res_df = calc_pp3_bendahitam(active_df, luas_pelat_bh, emisivitas_bh)
-            urutan = pd.to_numeric(res_df["Waktu Pengamatan"].astype(str).str.extract(r"(\\d+\\.?\\d*)")[0], errors="coerce")
-            res_df["_urutan"] = urutan
-            res_df = res_df.sort_values(["_urutan", "Nama Benda"], na_position="last").drop(columns=["_urutan"]).reset_index(drop=True)
+            res_df["Urutan Waktu"] = res_df["Waktu Pengamatan"].astype(str).str.extract(r"(\d+\.?\d*)")[0].astype(float)
+            res_df = res_df.sort_values(["Urutan Waktu", "Nama Benda"]).drop(columns=["Urutan Waktu"]).reset_index(drop=True)
 
-            render_kpi_cards([
-                {"icon": "🌡", "label": "Suhu Spesimen Maksimum", "value": fmt_num(res_df["Suhu Benda (°C)"].max(), 1, "°C"), "badge": "Pelat Hitam", "badge_cls": "kpi-badge-amber", "sub": "puncak pemanasan"},
-                {"icon": "▲", "label": "Kenaikan Suhu ΔT Maks", "value": fmt_num(res_df["Kenaikan Suhu ΔT (°C)"].max(), 1, "°C"), "badge": "vs Lingkungan", "badge_cls": "kpi-badge-blue", "sub": "gradien termal"},
-                {"icon": "☀", "label": "Emisi Neto Maks", "value": fmt_num(res_df["Emisi Neto Qemisi (W)"].max(), 3, "W"), "badge": "Stefan-Boltzmann", "badge_cls": "kpi-badge-green", "sub": f"ε = {emisivitas_bh:.2f}"},
-            ])
+            c1, c2, c3 = st.columns(3)
+            c1.metric("Suhu Spesimen Maksimum", f"{res_df['Suhu Benda (°C)'].max():.1f} °C")
+            c2.metric("Kenaikan Suhu ΔT Maks", f"{res_df['Kenaikan Suhu ΔT (°C)'].max():.1f} °C")
+            c3.metric("Emisi Neto Maks", f"{res_df['Emisi Neto Qemisi (W)'].max():.3f} W")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
@@ -2573,31 +2233,22 @@ if app_mode == "Analisis Praktikum & Database":
         elif selected_module == "Perpindahan Panas Radiasi & Surya" and "Solar PV" in selected_submodule:
             res_df = calc_pp3_solarpv(active_df, luas_pv_m2, t_stc_pv, gamma_pv)
 
-            render_kpi_cards([
-                {"icon": "⚡", "label": "Daya Output DC Maks", "value": fmt_num(res_df["Daya Listrik Output Pout (W)"].max(), 2, "W"), "badge": "Keluaran PV", "badge_cls": "kpi-badge-green", "sub": "V × I DC"},
-                {"icon": "◈", "label": "Efisiensi Panel Rata-Rata", "value": fmt_num(res_df["Efisiensi Panel PV (%)"].mean(), 2, "%"), "badge": f"A = {luas_pv_m2:.2f} m²", "badge_cls": "kpi-badge-blue", "sub": "konversi surya"},
-                {"icon": "☀", "label": "Iradiasi Surya Maks", "value": fmt_num(res_df["Iradiasi Surya (W/m²)"].max(), 1, "W/m²"), "badge": "Pyranometer", "badge_cls": "kpi-badge-amber", "sub": "radiasi datang"},
-                {"icon": "🌡", "label": "Suhu Panel Maksimum", "value": fmt_num(res_df["Suhu Panel (°C)"].max(), 1, "°C"), "badge": f"ΔT = {fmt_num(res_df['Kenaikan Suhu Panel ΔT (°C)'].max(), 1, '°C')}", "badge_cls": "kpi-badge-amber", "sub": "suhu permukaan sel"},
-            ])
+            c1, c2, c3, c4 = st.columns(4)
+            c1.metric("Daya Output DC Maks", f"{res_df['Daya Listrik Output Pout (W)'].max():.2f} W")
+            c2.metric("Efisiensi Panel Rata-rata", f"{res_df['Efisiensi Panel PV (%)'].mean():.2f} %")
+            c3.metric("Iradiasi Surya Maks", f"{res_df['Iradiasi Surya (W/m²)'].max():.1f} W/m²")
+            c4.metric("Suhu Panel Maksimum", f"{res_df['Suhu Panel (°C)'].max():.1f} °C")
 
             col_g1, col_g2 = st.columns(2)
             with col_g1:
                 fig1 = px.line(res_df, x="Waktu Pengamatan", y="Daya Listrik Output Pout (W)", markers=True, title="Daya Keluaran DC Modul Surya terhadap Waktu")
-                st.plotly_chart(style_plotly(fig1, area_fill=True), use_container_width=True)
+                fig1.update_traces(line_color="#30628c")
+                st.plotly_chart(style_plotly(fig1), use_container_width=True)
             with col_g2:
-                scatter_df = res_df.dropna(subset=["Iradiasi Surya (W/m²)", "Efisiensi Panel PV (%)"]).copy()
-                scatter_df["_marker_size"] = pd.to_numeric(scatter_df["Suhu Panel (°C)"], errors="coerce").fillna(25.0).clip(lower=1.0)
-                fig2 = px.scatter(
-                    scatter_df,
-                    x="Iradiasi Surya (W/m²)",
-                    y="Efisiensi Panel PV (%)",
-                    size="_marker_size",
-                    color="Suhu Panel (°C)",
-                    title="Efisiensi Panel PV terhadap Iradiasi dan Suhu",
-                )
+                fig2 = px.scatter(res_df, x="Iradiasi Surya (W/m²)", y="Efisiensi Panel PV (%)", size="Suhu Panel (°C)", color="Suhu Panel (°C)", title="Efisiensi Panel PV terhadap Iradiasi dan Suhu")
                 st.plotly_chart(style_plotly(fig2), use_container_width=True)
 
-        st.subheader("Tabel Hasil Perhitungan")
+        st.subheader("3. Tabel Hasil Perhitungan")
         st.dataframe(res_df, use_container_width=True, hide_index=True)
 
         csv_export = res_df.to_csv(index=False).encode("utf-8-sig")
@@ -2613,37 +2264,39 @@ if app_mode == "Analisis Praktikum & Database":
 
 
 # ==============================================================================
-# 12. MODE B: SIMULASI SENSOR REAL-TIME
+# 8. MODE B: SIMULASI SENSOR REAL-TIME (EDUKASI INSTRUMENTASI)
 # ==============================================================================
 else:
     st.caption(
-        "Pilih variabel pengukuran di bawah ini. Kartu dan tombol akan berubah warna menjadi biru aktif setelah terpilih."
+        "Mode simulasi menghasilkan data sintetis untuk latihan akuisisi data dan konversi satuan. "
+        "Pilihan tipe sensor menentukan rentang derau (noise) dan resolusi pembacaan."
     )
 
+    st.subheader("1. Variabel Pengukuran")
     cols = st.columns(5)
     variable_names = list(SIM_CONFIG.keys())
+    if "sim_variable" not in st.session_state:
+        st.session_state["sim_variable"] = "Suhu"
 
     for col, name in zip(cols, variable_names):
         cfg = SIM_CONFIG[name]
         is_selected = st.session_state["sim_variable"] == name
         card_cls = "sensor-card active" if is_selected else "sensor-card"
-        btn_label = f"✓ {name} (Aktif)" if is_selected else f"Pilih {name}"
+        btn_type = "primary" if is_selected else "secondary"
         with col:
-            render_html(
-                f'<div class="{card_cls}">'
-                f'<span class="sensor-card-tag">{cfg["tag"]} · {cfg["source_unit"]}</span>'
-                f'<div class="sensor-card-title">{name}</div>'
-                f'<div class="sensor-card-desc">{cfg["description"]}</div>'
-                f'</div>'
+            st.markdown(
+                f"""
+                <div class="{card_cls}">
+                    <span class="sensor-card-tag">{cfg['tag']} · {cfg['source_unit']}</span>
+                    <div class="sensor-card-title">{name}</div>
+                    <div class="sensor-card-desc">{cfg['description']}</div>
+                </div>
+                """,
+                unsafe_allow_html=True,
             )
-            st.button(
-                btn_label,
-                key=f"sim_select_{name}",
-                type="primary" if is_selected else "secondary",
-                use_container_width=True,
-                on_click=switch_sim_variable,
-                args=(name,),
-            )
+            if st.button(f"Pilih {name}", key=f"sim_select_{name}", type=btn_type, use_container_width=True):
+                st.session_state["sim_variable"] = name
+                st.rerun()
 
     variable = st.session_state["sim_variable"]
     cfg = SIM_CONFIG[variable]
@@ -2652,7 +2305,7 @@ else:
     left, right = st.columns([1.1, 1.9], gap="large")
 
     with left:
-        st.subheader("Parameter Akuisisi")
+        st.subheader("2. Parameter Akuisisi")
         sensor_name = st.selectbox("Model Sensor", list(SENSOR_OPTIONS[variable].keys()), key=f"sim_sensor_{variable}")
         noise_limit, sensor_resolution, sensor_description = SENSOR_OPTIONS[variable][sensor_name]
         st.caption(
@@ -2672,23 +2325,26 @@ else:
         realtime = st.checkbox("Simulasi waktu nyata (jeda sesuai interval)", value=False)
         btn_col1, btn_col2 = st.columns(2)
         with btn_col1:
-            run_button = st.button("▶ Mulai Pengambilan", type="primary", use_container_width=True)
+            run_button = st.button("Mulai Pengambilan", type="primary", use_container_width=True)
         with btn_col2:
-            reset_button = st.button("Hapus Data", type="secondary", use_container_width=True)
+            reset_button = st.button("Hapus Data", use_container_width=True)
 
     with right:
-        st.subheader("Spesifikasi Kanal Aktif")
-        render_html(
-            f'<div class="sensor-card active" style="min-height:auto;padding:20px;">'
-            f'<span class="sensor-card-tag">{cfg["tag"]}</span>'
-            f'<div style="font-size:1.22rem;font-weight:700;color:#f8fafc;margin-bottom:6px;">{variable} ({sensor_name})</div>'
-            f'<div style="font-size:0.89rem;color:#cbd5e1;">{cfg["description"]}</div>'
-            f'<div style="margin-top:12px;font-size:0.83rem;color:#93c5fd;">'
-            f'Satuan Dasar: <b>{cfg["source_unit"]}</b> &nbsp;|&nbsp; '
-            f'Satuan Tampilan: <b>{target_unit}</b> &nbsp;|&nbsp; '
-            f'Rentang Ukur: <b>{cfg["min"]} s.d. {cfg["max"]} {cfg["source_unit"]}</b>'
-            f'</div>'
-            f'</div>'
+        st.subheader("3. Spesifikasi Kanal Aktif")
+        st.markdown(
+            f"""
+            <div class="sensor-card active" style="min-height:auto;padding:18px;">
+                <span class="sensor-card-tag">{cfg['tag']}</span>
+                <div style="font-size:1.2rem;font-weight:700;margin-bottom:6px;color:#F8FAFC;">{variable} ({sensor_name})</div>
+                <div style="font-size:0.9rem;color:#CBD5E1;">{cfg['description']}</div>
+                <div style="margin-top:10px;font-size:0.84rem;color:#94A3B8;">
+                    Satuan Dasar: <b style="color:#F8FAFC;">{cfg['source_unit']}</b> &nbsp;|&nbsp;
+                    Satuan Tampilan: <b style="color:#F8FAFC;">{target_unit}</b> &nbsp;|&nbsp;
+                    Rentang Ukur: <b style="color:#F8FAFC;">{cfg['min']} s.d. {cfg['max']} {cfg['source_unit']}</b>
+                </div>
+            </div>
+            """,
+            unsafe_allow_html=True,
         )
 
         if reset_button:
@@ -2731,22 +2387,23 @@ else:
     records = st.session_state.get("sim_records", [])
     if records:
         st.markdown("---")
+        st.subheader("4. Ringkasan & Grafik Simulasi")
         df_sim = pd.DataFrame(records)
         vals = df_sim["Nilai Konversi"]
         last_unit = st.session_state["sim_last_unit"]
         last_var = st.session_state["sim_last_variable"]
 
-        render_kpi_cards([
-            {"icon": "◈", "label": "Jumlah Sampel", "value": f"{len(df_sim)} titik", "badge": "Selesai", "badge_cls": "kpi-badge-green", "sub": "akuisisi berhasil"},
-            {"icon": "▼", "label": "Nilai Minimum", "value": fmt_num(vals.min(), 3, last_unit), "badge": "Batas Bawah", "badge_cls": "kpi-badge-blue", "sub": "pembacaan terendah"},
-            {"icon": "▲", "label": "Nilai Maksimum", "value": fmt_num(vals.max(), 3, last_unit), "badge": "Batas Atas", "badge_cls": "kpi-badge-amber", "sub": "pembacaan tertinggi"},
-            {"icon": "≈", "label": "Rata-Rata", "value": fmt_num(vals.mean(), 3, last_unit), "badge": "Mean", "badge_cls": "kpi-badge-green", "sub": "seluruh sampel"},
-        ])
+        m1, m2, m3, m4 = st.columns(4)
+        m1.metric("Jumlah Sampel", f"{len(df_sim)} titik")
+        m2.metric("Nilai Minimum", f"{vals.min():.3f} {last_unit}")
+        m3.metric("Nilai Maksimum", f"{vals.max():.3f} {last_unit}")
+        m4.metric("Rata-rata", f"{vals.mean():.3f} {last_unit}")
 
         y_col = f"Nilai ({last_unit})"
         chart_df = df_sim.rename(columns={"Nilai Konversi": y_col})
         fig_sim = px.line(chart_df, x="Waktu (detik)", y=y_col, markers=True, title=f"{last_var} terhadap Waktu")
-        st.plotly_chart(style_plotly(fig_sim, area_fill=True), use_container_width=True)
+        fig_sim.update_traces(line_color="#30628c")
+        st.plotly_chart(style_plotly(fig_sim), use_container_width=True)
 
         st.dataframe(df_sim, use_container_width=True, hide_index=True)
         st.download_button(
@@ -2757,31 +2414,12 @@ else:
         )
 
 st.markdown("---")
-render_html(
-    '<div class="lab-footer">'
-    '<div>Smart Measurement System · Laboratorium Teknik</div>'
-    '<div>Disusun oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki</div>'
-    '</div>'
+st.markdown(
+    """
+    <div class="lab-footer">
+        <div>Smart Measurement System · Laboratorium Teknik</div>
+        <div>Disusun oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki</div>
+    </div>
+    """,
+    unsafe_allow_html=True,
 )
-'''
-
-# 1. Verify AST syntax
-tree = ast.parse(code)
-print("AST Syntax Check: PASSED")
-
-# 2. Verify NO raw st.markdown with HTML tags outside render_html
-for node in ast.walk(tree):
-    if isinstance(node, ast.Call):
-        if isinstance(node.func, ast.Attribute) and node.func.attr == "markdown":
-            print(f"Found st.markdown at line {node.lineno}: {[ast.dump(a) for a in node.args]}")
-
-# 3. Execute functions in namespace to test all 13 tabs and all calculation engines
-ns = {}
-exec_lines = [line for line in code.splitlines() if not line.startswith("st.set_page_config")]
-# Mock streamlit so we can run the calculation pipeline on all 13 datasets
-import types
-mock_st = types.ModuleType("streamlit")
-mock_st.session_state = {}
-mock_st.markdown = lambda *a, **k: None
-mock_st.sidebar = None
-print("Verification script ready.")
