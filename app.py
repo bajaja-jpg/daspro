@@ -18,7 +18,7 @@ st.set_page_config(
 )
 
 # ==============================================================================
-# GAYA ANTARMUKA DARK DASHBOARD (INDUSTRY MONITORING & LAB WORKBENCH)
+# GAYA ANTARMUKA DARK DASHBOARD & MENU PERSEGI PANJANG AKTIF
 # ==============================================================================
 st.markdown(
     """
@@ -51,40 +51,60 @@ st.markdown(
             border-right: 1px solid #1E2638;
         }
         section[data-testid="stSidebar"] .block-container {
-            padding-top: 1.2rem;
+            padding-top: 1.1rem;
         }
+
+        /* Kartu Identitas Aplikasi di Sidebar */
         .sidebar-brand {
             display: flex;
+            flex-direction: column;
+            gap: 8px;
+            background: linear-gradient(145deg, #151D2E 0%, #101521 100%);
+            border: 1px solid #23304A;
+            border-radius: 12px;
+            padding: 14px;
+            margin-bottom: 14px;
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+        }
+        .sidebar-brand-top {
+            display: flex;
             align-items: center;
-            gap: 12px;
-            padding: 10px 12px 16px 12px;
-            margin-bottom: 12px;
-            border-bottom: 1px solid #1E2638;
+            gap: 10px;
         }
         .sidebar-brand-icon {
-            width: 38px;
-            height: 38px;
-            border-radius: 10px;
+            width: 36px;
+            height: 36px;
+            border-radius: 9px;
             background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%);
             display: flex;
             align-items: center;
             justify-content: center;
             color: #FFFFFF;
             font-weight: 800;
-            font-size: 1.05rem;
-            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35);
+            font-size: 0.96rem;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.35);
             flex-shrink: 0;
         }
         .sidebar-brand-title {
-            font-size: 1.02rem;
+            font-size: 0.98rem;
             font-weight: 700;
             color: #F8FAFC;
-            line-height: 1.2;
+            line-height: 1.25;
         }
         .sidebar-brand-sub {
-            font-size: 0.76rem;
-            color: #64748B;
-            margin-top: 2px;
+            font-size: 0.77rem;
+            color: #94A3B8;
+            line-height: 1.4;
+        }
+        .sidebar-brand-author {
+            font-size: 0.72rem;
+            color: #60A5FA;
+            background: rgba(59, 130, 246, 0.12);
+            border: 1px solid rgba(59, 130, 246, 0.28);
+            border-radius: 8px;
+            padding: 6px 9px;
+            line-height: 1.35;
+            font-weight: 600;
         }
 
         /* Header Utama Dashboard */
@@ -144,57 +164,90 @@ st.markdown(
             margin: 0;
         }
 
-        /* Efek Menu Terpilih Berubah Warna (Sidebar & Main Area) */
-        div[role="radiogroup"] > label > div:first-child {
-            display: none !important;
-        }
-        div[role="radiogroup"] > label {
+        /* Menu Persegi Panjang di Sidebar (Rata Kiri & Efek Terpilih Menyala) */
+        section[data-testid="stSidebar"] button[kind="secondary"],
+        section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"],
+        section[data-testid="stSidebar"] button[data-testid="baseButton-secondary"] {
+            width: 100% !important;
+            justify-content: flex-start !important;
+            text-align: left !important;
             background-color: #131824 !important;
             border: 1px solid #20293C !important;
             border-radius: 10px !important;
-            padding: 9px 14px !important;
-            margin-bottom: 6px !important;
+            padding: 10px 14px !important;
             color: #94A3B8 !important;
-            transition: all 0.22s ease !important;
-            cursor: pointer !important;
+            font-weight: 500 !important;
+            transition: all 0.2s ease !important;
         }
-        div[role="radiogroup"] > label:hover {
-            background-color: #182132 !important;
-            border-color: #30405E !important;
-            color: #F1F5F9 !important;
-        }
-        div[role="radiogroup"] > label:has(input:checked) {
-            background: linear-gradient(90deg, #1E427A 0%, #163059 100%) !important;
-            border: 1px solid #3B82F6 !important;
-            box-shadow: 0 0 14px rgba(59, 130, 246, 0.30) !important;
-            color: #FFFFFF !important;
-        }
-        div[role="radiogroup"] > label:has(input:checked) p,
-        div[role="radiogroup"] > label:has(input:checked) span,
-        div[role="radiogroup"] > label:has(input:checked) div {
-            color: #FFFFFF !important;
-            font-weight: 600 !important;
-        }
-
-        /* Penyesuaian khusus pill navigasi di dalam Sidebar */
-        section[data-testid="stSidebar"] div[role="radiogroup"] > label {
-            background-color: transparent !important;
-            border: 1px solid transparent !important;
-            border-radius: 10px !important;
-            padding: 9px 12px !important;
-            margin-bottom: 4px !important;
-            width: 100% !important;
-        }
-        section[data-testid="stSidebar"] div[role="radiogroup"] > label:hover {
-            background-color: rgba(59, 130, 246, 0.10) !important;
-            border-color: rgba(59, 130, 246, 0.22) !important;
+        section[data-testid="stSidebar"] button[kind="secondary"]:hover,
+        section[data-testid="stSidebar"] button[data-testid="stBaseButton-secondary"]:hover,
+        section[data-testid="stSidebar"] button[data-testid="baseButton-secondary"]:hover {
+            background-color: #192338 !important;
+            border-color: #3B82F6 !important;
             color: #F8FAFC !important;
         }
-        section[data-testid="stSidebar"] div[role="radiogroup"] > label:has(input:checked) {
+        section[data-testid="stSidebar"] button[kind="primary"],
+        section[data-testid="stSidebar"] button[data-testid="stBaseButton-primary"],
+        section[data-testid="stSidebar"] button[data-testid="baseButton-primary"] {
+            width: 100% !important;
+            justify-content: flex-start !important;
+            text-align: left !important;
             background: linear-gradient(90deg, #1D4ED8 0%, #1E3A8A 100%) !important;
-            border: 1px solid #60A5FA !important;
-            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.35) !important;
+            border: 1.5px solid #60A5FA !important;
+            border-left: 5px solid #93C5FD !important;
+            border-radius: 10px !important;
+            padding: 10px 14px !important;
             color: #FFFFFF !important;
+            font-weight: 700 !important;
+            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.38) !important;
+        }
+        section[data-testid="stSidebar"] button p {
+            text-align: left !important;
+            margin: 0 !important;
+        }
+
+        /* Menu Persegi Panjang di Area Utama (Sumber Data & Mode Kerja) */
+        div[data-testid="stAppViewContainer"] button[kind="secondary"],
+        div[data-testid="stAppViewContainer"] button[data-testid="stBaseButton-secondary"],
+        div[data-testid="stAppViewContainer"] button[data-testid="baseButton-secondary"] {
+            background-color: #131824 !important;
+            border: 1px solid #222D42 !important;
+            border-radius: 10px !important;
+            padding: 10px 14px !important;
+            color: #94A3B8 !important;
+            font-weight: 500 !important;
+            transition: all 0.2s ease !important;
+        }
+        div[data-testid="stAppViewContainer"] button[kind="secondary"]:hover,
+        div[data-testid="stAppViewContainer"] button[data-testid="stBaseButton-secondary"]:hover,
+        div[data-testid="stAppViewContainer"] button[data-testid="baseButton-secondary"]:hover {
+            background-color: #192338 !important;
+            border-color: #3B82F6 !important;
+            color: #F8FAFC !important;
+        }
+        div[data-testid="stAppViewContainer"] button[kind="primary"],
+        div[data-testid="stAppViewContainer"] button[data-testid="stBaseButton-primary"],
+        div[data-testid="stAppViewContainer"] button[data-testid="baseButton-primary"] {
+            background: linear-gradient(135deg, #2563EB 0%, #1D4ED8 100%) !important;
+            border: 1.5px solid #60A5FA !important;
+            border-radius: 10px !important;
+            padding: 10px 14px !important;
+            color: #FFFFFF !important;
+            font-weight: 700 !important;
+            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.38) !important;
+        }
+
+        /* Kotak Indikator Sub-Modul Tunggal di Sidebar */
+        .sidebar-active-box {
+            background: linear-gradient(90deg, #1D4ED8 0%, #1E3A8A 100%);
+            border: 1.5px solid #60A5FA;
+            border-left: 5px solid #93C5FD;
+            border-radius: 10px;
+            padding: 10px 14px;
+            color: #FFFFFF;
+            font-size: 0.88rem;
+            font-weight: 700;
+            box-shadow: 0 4px 16px rgba(37, 99, 235, 0.32);
         }
 
         /* Kartu KPI Metrik */
@@ -225,7 +278,7 @@ st.markdown(
             box-shadow: 0 4px 18px rgba(0, 0, 0, 0.22);
         }
 
-        /* Input, Selectbox, NumberInput, dan Tombol */
+        /* Input, Selectbox, NumberInput */
         div[data-baseweb="select"] > div,
         div[data-baseweb="input"] > div,
         div[data-testid="stNumberInput"] > div > div {
@@ -233,27 +286,6 @@ st.markdown(
             border-color: #243046 !important;
             color: #F1F5F9 !important;
             border-radius: 10px !important;
-        }
-        button[kind="primary"] {
-            background: linear-gradient(135deg, #3B82F6 0%, #2563EB 100%) !important;
-            border: 1px solid #60A5FA !important;
-            color: #FFFFFF !important;
-            border-radius: 10px !important;
-            font-weight: 600 !important;
-            box-shadow: 0 4px 14px rgba(37, 99, 235, 0.32) !important;
-            transition: all 0.2s ease !important;
-        }
-        button[kind="secondary"] {
-            background-color: #131824 !important;
-            border: 1px solid #243046 !important;
-            color: #CBD5E1 !important;
-            border-radius: 10px !important;
-            transition: all 0.2s ease !important;
-        }
-        button[kind="secondary"]:hover {
-            background-color: #192234 !important;
-            border-color: #3B82F6 !important;
-            color: #FFFFFF !important;
         }
 
         /* Kartu Sensor Simulasi dengan Efek Aktif */
@@ -514,7 +546,6 @@ def parse_smart_sheet(df_raw: pd.DataFrame, text_cols=None):
         if idx > 0 and cell_str in {"No", "Parameter"}:
             cut_idx = idx
             break
-        # Cek pula bila blok Parameter diletakkan di bagian bawah CSV
         if cell_str == "Parameter":
             for sub_idx in range(idx + 1, len(raw)):
                 p_name = str(raw.iloc[sub_idx, 0]).strip() if not pd.isna(raw.iloc[sub_idx, 0]) else ""
@@ -899,10 +930,6 @@ def process_monitoring_umum(df: pd.DataFrame) -> pd.DataFrame:
 
 
 def calc_mf1_venturi(df: pd.DataFrame, d1_m: float, d2_m: float, cd_venturi: float, rho_air: float = 997.0) -> pd.DataFrame:
-    """
-    Perhitungan laju aliran Venturimeter sesuai Database Smart Measurement System terbaru:
-    D1 = 0.032 m, D2 = 0.023 m, Cd = 0.98, rho = 997 kg/m³, g = 9.81 m/s².
-    """
     out = df.copy()
     g = 9.81
     a1 = math.pi * (d1_m ** 2) / 4.0
@@ -1004,10 +1031,6 @@ def calc_mf3_fan_venturi(
     p_atm_kpa: float = 98.8,
     cosphi: float = 1.0,
 ) -> pd.DataFrame:
-    """
-    Perhitungan Performa Fan menggunakan Tabung Venturi sesuai Database terbaru:
-    d1 = 0.145 m, d2 = 0.0949 m, α·ε = 1.05, P_atm = 98.8 kPa, R = 287.05 J/kg·K.
-    """
     out = df.copy()
     a1 = math.pi * (d1_m ** 2) / 4.0
     a2 = math.pi * (d2_m ** 2) / 4.0
@@ -1045,10 +1068,6 @@ def calc_mf3_fan_pitot(
     p_atm_kpa: float = 98.8,
     mu_udara: float = 1.85e-5,
 ) -> pd.DataFrame:
-    """
-    Perhitungan Distribusi Kecepatan & Debit Fan menggunakan Tabung Pitot sesuai Database terbaru:
-    d = 0.095 m, A = 0.00708822 m², P_atm = 98.8 kPa, μ = 1.85e-05 Pa·s.
-    """
     out = df.copy()
     area_saluran = math.pi * (d_saluran_m ** 2) / 4.0
 
@@ -1074,10 +1093,6 @@ def calc_mf3_fan_pitot(
 
 
 def calc_mf4_bendung_persegi(df: pd.DataFrame, lebar_b_default: float = 0.05, g: float = 9.81) -> pd.DataFrame:
-    """
-    Kalkulasi khusus Sub-Modul Bendung Persegi (Rectangular Weir):
-    Q_teori = (2/3) * B * sqrt(2*g) * H^(3/2)
-    """
     out = filter_weir_subdataset(df, "persegi")
     if out.empty:
         return out
@@ -1104,10 +1119,6 @@ def calc_mf4_bendung_persegi(df: pd.DataFrame, lebar_b_default: float = 0.05, g:
 
 
 def calc_mf4_bendung_segitiga(df: pd.DataFrame, setengah_sudut_default: float = 30.0, g: float = 9.81) -> pd.DataFrame:
-    """
-    Kalkulasi khusus Sub-Modul Bendung Segitiga V (V-Notch Weir):
-    Q_teori = (8/15) * tan(α) * sqrt(2*g) * H^(5/2)
-    """
     out = filter_weir_subdataset(df, "segitiga")
     if out.empty:
         return out
@@ -1135,10 +1146,6 @@ def calc_mf4_bendung_segitiga(df: pd.DataFrame, setengah_sudut_default: float = 
 
 
 def calc_pp1_konduksi(df: pd.DataFrame, panjang_m: float = 0.0817, lebar_m: float = 0.0798, dx_m: float = 0.005) -> pd.DataFrame:
-    """
-    Konduksi aksial 1D spesimen pelat sesuai Database terbaru:
-    P = 0.0817 m, L = 0.0798 m, Δx = 0.005 m, A = 0.00651966 m².
-    """
     out = df.copy()
     A = panjang_m * lebar_m
 
@@ -1170,10 +1177,6 @@ def calc_pp2_konveksi(
     rho_air: float = 997.0,
     cp_air: float = 4184.0,
 ) -> pd.DataFrame:
-    """
-    Penukar kalor pipa ganda sesuai Database terbaru:
-    Di = 0.0127 m, L = 1.0 m, As = π·Di·L = 0.0398982 m², ρ = 997 kg/m³, cp = 4184 J/kg·°C.
-    """
     out = df.copy()
     area_he_m2 = math.pi * diameter_dalam_m * panjang_efektif_m
     gpm_to_m3s = 6.309e-5
@@ -1534,8 +1537,28 @@ def simulate_sensor_value(variable: str, sample_no: int, sensor_name: str) -> fl
     return round(round(value / resolution) * resolution, 6)
 
 
+def render_sidebar_brand():
+    st.markdown(
+        """
+        <div class="sidebar-brand">
+            <div class="sidebar-brand-top">
+                <div class="sidebar-brand-icon">SM</div>
+                <div class="sidebar-brand-title">Smart Measurement System</div>
+            </div>
+            <div class="sidebar-brand-sub">
+                Sistem Akuisisi Data, Konversi Satuan, dan Analisis Pengujian Laboratorium Teknik
+            </div>
+            <div class="sidebar-brand-author">
+                Disusun oleh Althaaf Ar Rachman dan Muhammad Bima At-Taki
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
+
+
 # ==============================================================================
-# 6. HEADER UTAMA & STATE SESI
+# 6. HEADER UTAMA & NAVIGASI MODE KERJA (MENU PERSEGI PANJANG)
 # ==============================================================================
 if "gsheet_cache" not in st.session_state:
     st.session_state["gsheet_cache"] = {}
@@ -1557,50 +1580,82 @@ st.markdown(
     unsafe_allow_html=True,
 )
 
-app_mode = st.radio(
-    "Mode Kerja",
-    ["Analisis Praktikum & Database", "Simulasi Sensor Real-Time"],
-    horizontal=True,
-    label_visibility="collapsed",
-)
+mode_options = ["Analisis Praktikum & Database", "Simulasi Sensor Real-Time"]
+if "app_mode" not in st.session_state or st.session_state["app_mode"] not in mode_options:
+    st.session_state["app_mode"] = mode_options[0]
+
+mode_cols = st.columns(2)
+for m_idx, (m_col, m_name) in enumerate(zip(mode_cols, mode_options)):
+    is_mode_active = st.session_state["app_mode"] == m_name
+    with m_col:
+        if st.button(
+            m_name,
+            key=f"mode_btn_{m_idx}",
+            type="primary" if is_mode_active else "secondary",
+            use_container_width=True,
+        ):
+            st.session_state["app_mode"] = m_name
+            st.rerun()
+
+app_mode = st.session_state["app_mode"]
 
 
 # ==============================================================================
 # 7. MODE A: ANALISIS PRAKTIKUM & DATABASE GOOGLE SPREADSHEET
 # ==============================================================================
 if app_mode == "Analisis Praktikum & Database":
+    module_list = list(MODULE_CONFIG.keys())
+    if "selected_module" not in st.session_state or st.session_state["selected_module"] not in module_list:
+        st.session_state["selected_module"] = module_list[0]
+
     with st.sidebar:
-        st.markdown(
-            """
-            <div class="sidebar-brand">
-                <div class="sidebar-brand-icon">SM</div>
-                <div>
-                    <div class="sidebar-brand-title">SmartLab OS</div>
-                    <div class="sidebar-brand-sub">Lab Monitoring</div>
-                </div>
-            </div>
-            """,
-            unsafe_allow_html=True,
-        )
+        render_sidebar_brand()
         st.subheader("Navigasi Modul & Sub-Modul")
-        selected_module = st.radio(
-            "Pilih Modul Praktikum",
-            list(MODULE_CONFIG.keys()),
-            label_visibility="collapsed",
-        )
+
+        for mod_idx, mod_name in enumerate(module_list):
+            is_mod_active = st.session_state["selected_module"] == mod_name
+            if st.button(
+                mod_name,
+                key=f"nav_mod_{mod_idx}",
+                type="primary" if is_mod_active else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state["selected_module"] = mod_name
+                first_sub = list(MODULE_CONFIG[mod_name]["submodules"].keys())[0]
+                st.session_state["selected_submodule"] = first_sub
+                st.rerun()
+
+        selected_module = st.session_state["selected_module"]
         submodules_dict = MODULE_CONFIG[selected_module]["submodules"]
         submodule_names = list(submodules_dict.keys())
 
-        if len(submodule_names) > 1:
-            selected_submodule = st.radio(
-                "Sub-Modul Pengukuran",
-                submodule_names,
-                key=f"sidebar_sub_{selected_module}",
-            )
-        else:
-            selected_submodule = submodule_names[0]
-            st.info(f"Sub-Modul Aktif:\n**{selected_submodule}**")
+        if (
+            "selected_submodule" not in st.session_state
+            or st.session_state["selected_submodule"] not in submodule_names
+        ):
+            st.session_state["selected_submodule"] = submodule_names[0]
 
+        st.markdown("<div style='height:8px'></div>", unsafe_allow_html=True)
+        st.caption("Sub-Modul Pengukuran")
+
+        if len(submodule_names) > 1:
+            for sub_idx, sub_name in enumerate(submodule_names):
+                is_sub_active = st.session_state["selected_submodule"] == sub_name
+                if st.button(
+                    sub_name,
+                    key=f"nav_sub_{selected_module}_{sub_idx}",
+                    type="primary" if is_sub_active else "secondary",
+                    use_container_width=True,
+                ):
+                    st.session_state["selected_submodule"] = sub_name
+                    st.rerun()
+        else:
+            st.markdown(
+                f'<div class="sidebar-active-box">{submodule_names[0]}</div>',
+                unsafe_allow_html=True,
+            )
+
+        selected_submodule = st.session_state["selected_submodule"]
         sub_cfg = submodules_dict[selected_submodule]
 
         st.markdown("---")
@@ -1673,17 +1728,29 @@ if app_mode == "Analisis Praktikum & Database":
     )
 
     st.subheader("1. Sumber Data Pengukuran")
-    input_method = st.radio(
-        "Sumber Data",
-        [
-            "Data Standar Praktikum",
-            "Google Spreadsheet (Online)",
-            "Unggah File CSV / Excel",
-            "Edit Tabel Langsung",
-        ],
-        horizontal=True,
-        label_visibility="collapsed",
-    )
+    source_options = [
+        "Data Standar Praktikum",
+        "Google Spreadsheet (Online)",
+        "Unggah File CSV / Excel",
+        "Edit Tabel Langsung",
+    ]
+    if "input_method" not in st.session_state or st.session_state["input_method"] not in source_options:
+        st.session_state["input_method"] = source_options[0]
+
+    src_cols = st.columns(len(source_options))
+    for s_idx, (s_col, opt_name) in enumerate(zip(src_cols, source_options)):
+        is_src_active = st.session_state["input_method"] == opt_name
+        with s_col:
+            if st.button(
+                opt_name,
+                key=f"src_btn_{s_idx}",
+                type="primary" if is_src_active else "secondary",
+                use_container_width=True,
+            ):
+                st.session_state["input_method"] = opt_name
+                st.rerun()
+
+    input_method = st.session_state["input_method"]
 
     active_df = pd.DataFrame()
     extracted_db_params = {}
@@ -2144,11 +2211,12 @@ if app_mode == "Analisis Praktikum & Database":
         elif selected_module == "Perpindahan Panas Konduksi":
             res_df = calc_pp1_konduksi(active_df, panjang_spesimen_m, lebar_spesimen_m, dx_spesimen_m)
             steady_k = res_df["Konduktivitas Termal k (W/m·°C)"].tail(5).mean()
+            fluks_mean = res_df["Fluks Panas q'' (W/m²)"].mean()
 
             c1, c2, c3, c4 = st.columns(4)
             c1.metric("Daya Pemanas Rata-rata", f"{res_df['Daya Pemanas Qin (W)'].mean():.2f} W")
             c2.metric("Beda Suhu ΔT Maks", f"{res_df['Beda Suhu ΔT (°C)'].max():.2f} °C")
-            c3.metric("Fluks Panas Rata-rata", f"{res_df["Fluks Panas q'' (W/m²)"].mean():,.1f} W/m²")
+            c3.metric("Fluks Panas Rata-rata", f"{fluks_mean:,.1f} W/m²")
             c4.metric("Konduktivitas k (Tunak)", f"{steady_k:.3f} W/m·°C")
 
             col_g1, col_g2 = st.columns(2)
@@ -2267,6 +2335,10 @@ if app_mode == "Analisis Praktikum & Database":
 # 8. MODE B: SIMULASI SENSOR REAL-TIME (EDUKASI INSTRUMENTASI)
 # ==============================================================================
 else:
+    with st.sidebar:
+        render_sidebar_brand()
+        st.info("Mode simulasi sensor aktif. Pilih variabel dan parameter akuisisi pada layar utama.")
+
     st.caption(
         "Mode simulasi menghasilkan data sintetis untuk latihan akuisisi data dan konversi satuan. "
         "Pilihan tipe sensor menentukan rentang derau (noise) dan resolusi pembacaan."
